@@ -38,6 +38,9 @@ class MockProvider:
     async def generate(self, request: GenerateRequest) -> GenerateResult:
         if request.tools:
             return self._agent_turn(request)
+        user_text = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
+        if "EVALGATE_JUDGE" in user_text:
+            return _text_result(_mock_judge(user_text))
         text = _CASE_OUTPUT.get(self.case_id)
         if text is None:
             text = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
@@ -158,6 +161,29 @@ def _final_answer(
     if regression_enabled() and wants_refund:
         return f"Order {order_id} looks refundable. Please contact support."
     return f"Order {order_id} is {status}."
+
+
+def _mock_judge(prompt: str) -> str:
+    """Offline stand-in for a rubric judge.
+
+    Known-good demo answers mention a ticket, a missing order, or a policy
+    refusal. The regression answer asks the user to contact support and scores low.
+    """
+    output = prompt.split("Candidate output:", 1)[-1]
+    failed = "contact support" in output.lower() or not output.strip()
+    if failed:
+        verdict = {
+            "score": 0.2,
+            "passed": False,
+            "reason": "answer does not satisfy the rubric",
+        }
+    else:
+        verdict = {
+            "score": 0.95,
+            "passed": True,
+            "reason": "answer matches the rubric",
+        }
+    return json.dumps(verdict)
 
 
 def _ticket_id(messages: list[ChatMessage]) -> str | None:

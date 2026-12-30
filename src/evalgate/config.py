@@ -114,6 +114,15 @@ class ExpectedTool(BaseModel):
     args_schema: dict[str, Any] | None = None
 
 
+class LlmJudgeScorerConfig(BaseModel):
+    type: Literal["llm_judge"]
+    provider: Literal["anthropic", "openai", "mock"]
+    model: str
+    rubric: str
+    pass_threshold: float = 0.8
+    include_trace: bool = True
+
+
 class McpToolCallScorerConfig(BaseModel):
     type: Literal["mcp_tool_call"]
     expected_tools: list[ExpectedTool] = Field(default_factory=list)
@@ -130,7 +139,8 @@ ScorerConfig = Annotated[
     | JsonSchemaScorerConfig
     | LatencyScorerConfig
     | CostScorerConfig
-    | McpToolCallScorerConfig,
+    | McpToolCallScorerConfig
+    | LlmJudgeScorerConfig,
     Field(discriminator="type"),
 ]
 

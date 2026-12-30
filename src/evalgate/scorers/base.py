@@ -40,4 +40,8 @@ def build_scorer(config: ScorerConfig, suite: SuiteConfig) -> Scorer:
         from evalgate.scorers.mcp_tools import McpToolCallScorer
 
         return McpToolCallScorer(config)  # type: ignore[arg-type]
+    if kind == "llm_judge":
+        from evalgate.scorers.llm_judge import LlmJudgeScorer
+
+        return LlmJudgeScorer(config)  # type: ignore[arg-type]
     raise ValueError(f"unknown scorer type {kind!r}")

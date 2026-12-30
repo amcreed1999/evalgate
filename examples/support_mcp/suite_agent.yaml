@@ -36,6 +36,13 @@ cases:
         max_calls: 4
       - type: regex
         pattern: "TKT-1042"
+      - type: llm_judge
+        provider: mock
+        model: mock
+        rubric: |
+          The response confirms order ORD-1042 is eligible for a refund and
+          gives the created ticket ID.
+        pass_threshold: 0.8
 
   - id: unknown-order-no-ticket
     input: What is the status of order ORD-9999?
