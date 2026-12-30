@@ -13,7 +13,13 @@ import json
 import os
 import re
 
-from evalgate.models import ChatMessage, GenerateRequest, GenerateResult, ToolCallRequest
+from evalgate.models import (
+    ChatMessage,
+    GenerateRequest,
+    GenerateResult,
+    JSONObject,
+    ToolCallRequest,
+)
 
 _CASE_OUTPUT: dict[str, str] = {}
 
@@ -90,25 +96,25 @@ def _text_result(text: str) -> GenerateResult:
     tokens = max(1, len(text.split()))
     return GenerateResult(
         text=text,
-        tool_calls=[],
+        tool_calls=(),
         input_tokens=tokens,
         output_tokens=tokens,
         stop_reason="stop",
     )
 
 
-def _tool_result(name: str, arguments: dict[str, object]) -> GenerateResult:
-    call = ToolCallRequest(id=f"mock-{name}", name=name, arguments=dict(arguments))
+def _tool_result(name: str, arguments: JSONObject) -> GenerateResult:
+    call = ToolCallRequest(id=f"mock-{name}", name=name, arguments=arguments)
     return GenerateResult(
         text="",
-        tool_calls=[call],
+        tool_calls=(call,),
         input_tokens=12,
         output_tokens=8,
         stop_reason="tool_use",
     )
 
 
-def _called_tool_names(messages: list[ChatMessage]) -> set[str]:
+def _called_tool_names(messages: tuple[ChatMessage, ...] | list[ChatMessage]) -> set[str]:
     names: set[str] = set()
     for message in messages:
         for call in message.tool_calls:
@@ -121,7 +127,7 @@ def _extract_order_id(text: str) -> str | None:
     return match.group(0).upper() if match else None
 
 
-def _tool_payload(messages: list[ChatMessage], name: str) -> dict[str, object]:
+def _tool_payload(messages: tuple[ChatMessage, ...] | list[ChatMessage], name: str) -> JSONObject:
     for message in messages:
         if message.role != "tool":
             continue
@@ -139,9 +145,9 @@ def _tool_payload(messages: list[ChatMessage], name: str) -> dict[str, object]:
 
 def _final_answer(
     order_id: str,
-    lookup: dict[str, object],
-    policy: dict[str, object],
-    messages: list[ChatMessage],
+    lookup: JSONObject,
+    policy: JSONObject,
+    messages: tuple[ChatMessage, ...] | list[ChatMessage],
     wants_refund: bool,
 ) -> str:
     if not lookup or lookup.get("found") is False or "not found" in str(lookup).lower():
@@ -186,7 +192,7 @@ def _mock_judge(prompt: str) -> str:
     return json.dumps(verdict)
 
 
-def _ticket_id(messages: list[ChatMessage]) -> str | None:
+def _ticket_id(messages: tuple[ChatMessage, ...] | list[ChatMessage]) -> str | None:
     for message in messages:
         match = re.search(r"TKT-[A-Z0-9]+", message.content)
         if match:

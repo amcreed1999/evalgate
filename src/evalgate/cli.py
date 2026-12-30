@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 
@@ -46,7 +47,7 @@ def run_command(
     try:
         suite = load_suite(suite_path)
         result = asyncio.run(run_suite(suite, concurrency=concurrency, repeat=repeat))
-        _attach_git(result)
+        result = _attach_git(result)
         save_run(result)
         baseline_run = load_run(baseline) if baseline is not None else None
         verdict = diff_runs(baseline_run, result, suite.gates)
@@ -144,9 +145,12 @@ def _write_reports(
         html_out.write_text(render_html(result, diff), encoding="utf-8")
 
 
-def _attach_git(result: RunResult) -> None:
-    result.git_sha = _git("rev-parse", "HEAD")
-    result.git_branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+def _attach_git(result: RunResult) -> RunResult:
+    return replace(
+        result,
+        git_sha=_git("rev-parse", "HEAD"),
+        git_branch=_git("rev-parse", "--abbrev-ref", "HEAD"),
+    )
 
 
 def _git(*args: str) -> str | None:

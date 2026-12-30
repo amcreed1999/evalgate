@@ -10,7 +10,7 @@ CASE = CaseConfig(id="c", input="hi")
 def _call(name: str, **arguments: object) -> ToolCall:
     return ToolCall(
         name=name,
-        arguments=dict(arguments),
+        arguments=dict(arguments),  # type: ignore[arg-type]
         output="{}",
         structured={},
         is_error=False,
@@ -35,10 +35,10 @@ async def test_expected_order_and_args() -> None:
     )
     trace = Trace(
         output="ok",
-        tool_calls=[
+        tool_calls=(
             _call("lookup_order", order_id="ORD-1042"),
             _call("create_ticket", order_id="ORD-1042", category="refund"),
-        ],
+        ),
     )
     score = await scorer.score(CASE, trace)
     assert score.passed
@@ -59,16 +59,16 @@ async def test_wrong_args_and_forbidden_tool_fail() -> None:
     )
     wrong = await scorer.score(
         CASE,
-        Trace(output="ok", tool_calls=[_call("lookup_order", order_id="ORD-0000")]),
+        Trace(output="ok", tool_calls=(_call("lookup_order", order_id="ORD-0000"),)),
     )
     forbidden = await scorer.score(
         CASE,
         Trace(
             output="ok",
-            tool_calls=[
+            tool_calls=(
                 _call("lookup_order", order_id="ORD-1042"),
                 _call("create_ticket", order_id="ORD-1042"),
-            ],
+            ),
         ),
     )
     assert not wrong.passed

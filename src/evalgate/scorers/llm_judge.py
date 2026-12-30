@@ -6,9 +6,9 @@ optionally the tool trace. It must reply with:
     {"score": 0.0-1.0, "passed": true, "reason": "..."}
 
 Use a different model from the system under test when you can. A model
-grading its own answer tends to agree with itself. Judge tokens are billed
-to `trace.judge_cost_usd`, not `trace.cost_usd`, so a cost gate measures the
-application rather than the eval harness.
+grading its own answer tends to agree with itself. Judge tokens are returned
+on `Score.judge_cost_usd` and folded into `Trace.judge_cost_usd` by the
+runner, so a cost gate measures the application rather than the eval harness.
 """
 
 from __future__ import annotations
@@ -40,11 +40,11 @@ class LlmJudgeScorer:
                     "You grade answers against a rubric. Reply with one JSON object "
                     'and nothing else: {"score": <0 to 1>, "passed": <bool>, "reason": <string>}.'
                 ),
-                messages=[ChatMessage(role="user", content=prompt)],
+                messages=(ChatMessage(role="user", content=prompt),),
                 max_tokens=400,
             )
         )
-        trace.judge_cost_usd += cost_usd(
+        judge_cost = cost_usd(
             self.config.model,
             generated.input_tokens,
             generated.output_tokens,
@@ -52,12 +52,24 @@ class LlmJudgeScorer:
         )
         parsed, error = _parse_verdict(generated.text)
         if error or parsed is None:
-            return Score(name=self.name, passed=False, value=0.0, reason=error or "judge failed")
+            return Score(
+                name=self.name,
+                passed=False,
+                value=0.0,
+                reason=error or "judge failed",
+                judge_cost_usd=judge_cost,
+            )
 
         score = float(parsed["score"])
         passed = score >= self.config.pass_threshold and bool(parsed.get("passed", True))
         reason = str(parsed.get("reason") or "judge returned no reason")
-        return Score(name=self.name, passed=passed, value=max(0.0, min(1.0, score)), reason=reason)
+        return Score(
+            name=self.name,
+            passed=passed,
+            value=max(0.0, min(1.0, score)),
+            reason=reason,
+            judge_cost_usd=judge_cost,
+        )
 
 
 def _build_prompt(case: CaseConfig, trace: Trace, config: LlmJudgeScorerConfig) -> str:

@@ -59,7 +59,9 @@ class McpToolCallScorer:
         )
 
 
-def _unordered_problems(calls: list[ToolCall], expected: list[ExpectedTool]) -> list[str]:
+def _unordered_problems(
+    calls: tuple[ToolCall, ...] | list[ToolCall], expected: list[ExpectedTool]
+) -> list[str]:
     problems: list[str] = []
     unused = list(calls)
     for want in expected:
@@ -71,7 +73,9 @@ def _unordered_problems(calls: list[ToolCall], expected: list[ExpectedTool]) -> 
     return problems
 
 
-def _ordered_problems(calls: list[ToolCall], expected: list[ExpectedTool]) -> list[str]:
+def _ordered_problems(
+    calls: tuple[ToolCall, ...] | list[ToolCall], expected: list[ExpectedTool]
+) -> list[str]:
     """Expected tools must appear in order, not necessarily adjacently."""
     problems: list[str] = []
     index = 0

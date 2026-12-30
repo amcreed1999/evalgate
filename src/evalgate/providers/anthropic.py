@@ -11,7 +11,7 @@ import os
 from typing import Any
 
 from evalgate.models import ChatMessage, GenerateRequest, GenerateResult, ToolCallRequest
-from evalgate.providers.base import ProviderError
+from evalgate.providers.base import ProviderError, normalize_stop_reason
 
 
 class AnthropicProvider:
@@ -49,7 +49,9 @@ class AnthropicProvider:
         return _from_anthropic_message(message)
 
 
-def _to_anthropic_messages(messages: list[ChatMessage]) -> list[dict[str, Any]]:
+def _to_anthropic_messages(
+    messages: tuple[ChatMessage, ...] | list[ChatMessage],
+) -> list[dict[str, Any]]:
     """Convert the neutral history into Anthropic content blocks.
 
     Tool results are `user` messages containing `tool_result` blocks. Anthropic
@@ -99,15 +101,14 @@ def _from_anthropic_message(message: Any) -> GenerateResult:
         if block_type == "text":
             text_parts.append(block.text)
         elif block_type == "tool_use":
-            tool_calls.append(
-                ToolCallRequest(id=block.id, name=block.name, arguments=dict(block.input))
-            )
+            raw_args = dict(block.input) if isinstance(block.input, dict) else {}
+            tool_calls.append(ToolCallRequest(id=block.id, name=block.name, arguments=raw_args))
     usage = message.usage
     return GenerateResult(
         text="".join(text_parts),
-        tool_calls=tool_calls,
+        tool_calls=tuple(tool_calls),
         input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
         output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
         cache_read_tokens=int(getattr(usage, "cache_read_input_tokens", 0) or 0),
-        stop_reason=str(message.stop_reason or "stop"),
+        stop_reason=normalize_stop_reason(getattr(message, "stop_reason", None)),
     )

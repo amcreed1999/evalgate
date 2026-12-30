@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from evalgate.models import GenerateRequest, GenerateResult
+from evalgate.models import GenerateRequest, GenerateResult, StopReason
 
 
 class Provider(Protocol):
@@ -23,6 +23,24 @@ class Provider(Protocol):
 
 class ProviderError(RuntimeError):
     """A provider call failed after retries, or the adapter is misconfigured."""
+
+
+def normalize_stop_reason(raw: str | None) -> StopReason:
+    """Map Anthropic / OpenAI stop strings onto the shared StopReason literal."""
+    value = (raw or "stop").lower()
+    mapping: dict[str, StopReason] = {
+        "stop": "stop",
+        "end_turn": "stop",
+        "stop_sequence": "stop",
+        "tool_use": "tool_use",
+        "tool_calls": "tool_use",
+        "function_call": "tool_use",
+        "length": "length",
+        "max_tokens": "length",
+        "error": "error",
+        "content_filter": "error",
+    }
+    return mapping.get(value, "stop")
 
 
 def build_provider(name: str) -> Provider:

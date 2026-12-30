@@ -10,7 +10,7 @@ or twice the tail latency.
 from __future__ import annotations
 
 from evalgate.config import GatesConfig
-from evalgate.models import CaseFlip, DiffResult, RunResult
+from evalgate.models import CaseFlip, CaseFlipStatus, DiffResult, RunResult
 
 
 def diff_runs(
@@ -58,11 +58,11 @@ def diff_runs(
 
     return DiffResult(
         passed=not reasons,
-        reasons=reasons,
+        reasons=tuple(reasons),
         pass_rate_delta=pass_delta,
         cost_delta_pct=cost_pct,
         p95_latency_delta_pct=latency_pct,
-        flips=flips,
+        flips=tuple(flips),
         baseline_pass_rate=baseline_rate,
         current_pass_rate=current.pass_rate,
     )
@@ -100,6 +100,7 @@ def _flips(baseline: RunResult, current: RunResult) -> list[CaseFlip]:
     for case_id in sorted(set(before) | set(after)):
         old = before.get(case_id)
         new = after.get(case_id)
+        status: CaseFlipStatus
         if old is None:
             status = "new"
         elif new is None:

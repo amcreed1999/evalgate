@@ -96,8 +96,12 @@ class JsonSchemaScorerConfig(BaseModel):
     # Inline schema, or a path relative to the suite file.
     schema_: dict[str, Any] | None = Field(default=None, alias="schema")
     schema_file: str | None = None
-    # When set, validate that MCP tool's structured return instead of the text.
+    # When set, validate that MCP tool's structuredContent instead of the text.
     tool: str | None = None
+    # Older MCP servers may only put JSON in text content. Opt in to parse
+    # that text when `tool` is set and structuredContent is missing. Off by
+    # default so the client/scorer do not silently guess.
+    parse_text_json: bool = False
 
     model_config = {"populate_by_name": True}
 

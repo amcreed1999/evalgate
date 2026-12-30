@@ -7,15 +7,15 @@ from evalgate.storage import load_run, save_run, write_baseline
 
 
 def _run(pass_map: dict[str, bool], cost: float, p95: float) -> RunResult:
-    cases = [
+    cases = tuple(
         CaseResult(
             case_id=case_id,
             passed=passed,
-            scores=[],
+            scores=(),
             trace=Trace(output="ok", latency_ms=p95, cost_usd=cost / max(len(pass_map), 1)),
         )
         for case_id, passed in pass_map.items()
-    ]
+    )
     passed = sum(1 for case in cases if case.passed)
     return RunResult(
         schema_version=1,

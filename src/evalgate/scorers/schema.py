@@ -25,7 +25,9 @@ class JsonSchemaScorer:
 
     async def score(self, case: CaseConfig, trace: Trace) -> Score:
         del case
-        payload, error = _payload(trace, self.config.tool)
+        payload, error = _payload(
+            trace, self.config.tool, parse_text_json=self.config.parse_text_json
+        )
         if error:
             return Score(name=self.name, passed=False, value=0.0, reason=error)
         validator = Draft202012Validator(self.schema)
@@ -57,13 +59,19 @@ def _load_schema(config: JsonSchemaScorerConfig, suite_dir: Path) -> dict[str, A
     return loaded
 
 
-def _payload(trace: Trace, tool: str | None) -> tuple[Any, str | None]:
+def _payload(trace: Trace, tool: str | None, *, parse_text_json: bool) -> tuple[Any, str | None]:
     if tool:
         for call in reversed(trace.tool_calls):
             if call.name == tool:
                 if call.structured is not None:
                     return call.structured, None
-                return _parse_json(call.output)
+                if parse_text_json:
+                    return _parse_json(call.output)
+                return (
+                    None,
+                    f"tool {tool!r} returned no structuredContent "
+                    "(set parse_text_json: true to parse text output)",
+                )
         return None, f"tool {tool!r} was not called"
     return _parse_json(trace.output)
 

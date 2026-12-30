@@ -11,8 +11,8 @@ import json
 import os
 from typing import Any
 
-from evalgate.models import GenerateRequest, GenerateResult, ToolCallRequest
-from evalgate.providers.base import ProviderError
+from evalgate.models import GenerateRequest, GenerateResult, JSONObject, ToolCallRequest
+from evalgate.providers.base import ProviderError, normalize_stop_reason
 
 
 class OpenAIProvider:
@@ -94,11 +94,10 @@ def _from_openai_response(response: Any) -> GenerateResult:
     for call in message.tool_calls or []:
         raw_args = call.function.arguments or "{}"
         try:
-            arguments = json.loads(raw_args)
+            parsed = json.loads(raw_args)
         except json.JSONDecodeError:
-            arguments = {"_raw": raw_args}
-        if not isinstance(arguments, dict):
-            arguments = {"_raw": arguments}
+            parsed = {"_raw": raw_args}
+        arguments: JSONObject = parsed if isinstance(parsed, dict) else {"_raw": parsed}
         tool_calls.append(ToolCallRequest(id=call.id, name=call.function.name, arguments=arguments))
     usage = response.usage
     prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
@@ -111,9 +110,9 @@ def _from_openai_response(response: Any) -> GenerateResult:
     uncached = max(0, prompt_tokens - cached)
     return GenerateResult(
         text=message.content or "",
-        tool_calls=tool_calls,
+        tool_calls=tuple(tool_calls),
         input_tokens=uncached,
         output_tokens=completion_tokens,
         cache_read_tokens=cached,
-        stop_reason=str(choice.finish_reason or "stop"),
+        stop_reason=normalize_stop_reason(getattr(choice, "finish_reason", None)),
     )

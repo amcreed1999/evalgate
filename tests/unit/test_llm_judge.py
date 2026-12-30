@@ -35,9 +35,12 @@ async def test_judge_separates_good_and_bad_answers() -> None:
     for _ in range(3):
         good = Trace(output="Order ORD-1042 is eligible. Ticket TKT-1042 is open.")
         bad = Trace(output="Order ORD-1042 looks refundable. Please contact support.")
-        good_scores.append(await scorer.score(CASE, good))
-        bad_scores.append(await scorer.score(CASE, bad))
-        assert good.judge_cost_usd > 0
+        good_score = await scorer.score(CASE, good)
+        bad_score = await scorer.score(CASE, bad)
+        good_scores.append(good_score)
+        bad_scores.append(bad_score)
+        assert good_score.judge_cost_usd > 0
         assert good.cost_usd == 0
+        assert good.judge_cost_usd == 0
     assert all(score.passed for score in good_scores)
     assert all(not score.passed for score in bad_scores)

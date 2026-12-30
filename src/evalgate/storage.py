@@ -11,9 +11,18 @@ import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from evalgate.models import CaseResult, RunResult, Score, ToolCall, Trace
+from evalgate.models import (
+    CaseResult,
+    JSONObject,
+    ProviderName,
+    RunResult,
+    Score,
+    TargetType,
+    ToolCall,
+    Trace,
+)
 
 SCHEMA_VERSION = 1
 RUNS_DIR = Path(".evalgate") / "runs"
@@ -68,13 +77,15 @@ def run_to_dict(result: RunResult) -> dict[str, Any]:
 
 
 def run_from_dict(raw: dict[str, Any]) -> RunResult:
-    cases = [_case_from_dict(item) for item in raw.get("cases", [])]
+    cases = tuple(_case_from_dict(item) for item in raw.get("cases", []))
+    target_type = cast(TargetType, str(raw.get("target_type", "prompt")))
+    provider = cast(ProviderName, str(raw.get("provider", "mock")))
     return RunResult(
         schema_version=int(raw["schema_version"]),
         suite_name=str(raw["suite_name"]),
         suite_path=str(raw.get("suite_path", "")),
-        target_type=str(raw.get("target_type", "")),
-        provider=str(raw.get("provider", "")),
+        target_type=target_type,
+        provider=provider,
         model=str(raw.get("model", "")),
         started_at=str(raw.get("started_at", "")),
         git_sha=raw.get("git_sha"),
@@ -92,17 +103,17 @@ def run_from_dict(raw: dict[str, Any]) -> RunResult:
 
 def _case_from_dict(raw: dict[str, Any]) -> CaseResult:
     trace_raw = raw.get("trace") or {}
-    tool_calls = [
+    tool_calls = tuple(
         ToolCall(
             name=str(call["name"]),
-            arguments=dict(call.get("arguments") or {}),
+            arguments=cast(JSONObject, dict(call.get("arguments") or {})),
             output=str(call.get("output", "")),
-            structured=call.get("structured"),
+            structured=_structured(call.get("structured")),
             is_error=bool(call.get("is_error", False)),
             latency_ms=float(call.get("latency_ms", 0.0)),
         )
         for call in trace_raw.get("tool_calls", [])
-    ]
+    )
     trace = Trace(
         output=str(trace_raw.get("output", "")),
         tool_calls=tool_calls,
@@ -114,15 +125,16 @@ def _case_from_dict(raw: dict[str, Any]) -> CaseResult:
         judge_cost_usd=float(trace_raw.get("judge_cost_usd", 0.0)),
         error=trace_raw.get("error"),
     )
-    scores = [
+    scores = tuple(
         Score(
             name=str(score["name"]),
             passed=bool(score["passed"]),
             value=float(score["value"]),
             reason=str(score.get("reason", "")),
+            judge_cost_usd=float(score.get("judge_cost_usd", 0.0)),
         )
         for score in raw.get("scores", [])
-    ]
+    )
     return CaseResult(
         case_id=str(raw["case_id"]),
         passed=bool(raw["passed"]),
@@ -130,3 +142,9 @@ def _case_from_dict(raw: dict[str, Any]) -> CaseResult:
         trace=trace,
         repeat_index=int(raw.get("repeat_index", 0)),
     )
+
+
+def _structured(value: object) -> JSONObject | None:
+    if isinstance(value, dict):
+        return cast(JSONObject, value)
+    return None

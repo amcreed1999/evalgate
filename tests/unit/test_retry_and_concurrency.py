@@ -25,7 +25,7 @@ class FlakyProvider:
         self.calls += 1
         if self.calls <= self.failures:
             raise RateLimitError("slow down")
-        return GenerateResult(text="ok", tool_calls=[], input_tokens=1, output_tokens=1)
+        return GenerateResult(text="ok", tool_calls=(), input_tokens=1, output_tokens=1)
 
 
 @pytest.mark.asyncio

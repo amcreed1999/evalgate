@@ -14,17 +14,16 @@ JSON-RPC requests cannot interleave on the same stdin.
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 from mcp import Client, StdioServerParameters
 from mcp.types import TextContent
 
 from evalgate.config import HttpMcpConfig, McpConfig, StdioMcpConfig
-from evalgate.models import ToolCall, ToolSpec
+from evalgate.models import JSONObject, ToolCall, ToolSpec
 
 
 class McpSession:
@@ -75,32 +74,31 @@ class McpSession:
                 ToolSpec(
                     name=tool.name,
                     description=tool.description or "",
-                    input_schema=schema,
+                    input_schema=cast(JSONObject, schema),
                 )
             )
         return specs
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolCall:
+    async def call_tool(self, name: str, arguments: JSONObject) -> ToolCall:
         """Invoke one tool and record latency, text, structured JSON, and errors.
 
-        A tool that fails comes back as `is_error=True` rather than raising.
-        That is MCP's contract: the model is supposed to read the error and
-        decide what to do next. The scorer decides whether an error fails the case.
+        `structured` is taken only from MCP `structuredContent`. Text content
+        that happens to be JSON is left in `output`; the client does not guess.
+        A tool that fails comes back as `is_error=True` rather than raising —
+        MCP's contract so the model can read the error and decide next steps.
         """
         client = self._require()
         started = time.perf_counter()
         async with self._lock:
             result = await client.call_tool(name, arguments)
         latency_ms = (time.perf_counter() - started) * 1000
-        text = _content_text(result.content)
-        structured = result.structured_content
-        if structured is None:
-            structured = _maybe_json(text)
+        # structuredContent is the only structured source; do not parse text as JSON.
+        structured = cast(JSONObject | None, result.structured_content)
         return ToolCall(
             name=name,
             arguments=arguments,
-            output=text,
-            structured=structured if isinstance(structured, (dict, list)) else None,
+            output=_content_text(result.content),
+            structured=structured,
             is_error=bool(result.is_error),
             latency_ms=latency_ms,
         )
@@ -119,13 +117,3 @@ def _content_text(content: list[Any]) -> str:
         elif getattr(block, "text", None):
             parts.append(str(block.text))
     return "\n".join(parts)
-
-
-def _maybe_json(text: str) -> dict[str, Any] | list[Any] | None:
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    if isinstance(parsed, (dict, list)):
-        return parsed
-    return None

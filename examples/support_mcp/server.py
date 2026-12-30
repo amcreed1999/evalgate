@@ -1,6 +1,10 @@
 """Tiny Support Desk MCP server used by the offline demo and integration tests.
 
-Three tools, in-memory data, no network. Run over stdio by default:
+Three tools, in-memory data, no network. Each tool returns a dict so FastMCP
+fills MCP `structuredContent` (evalgate reads that field only; it does not
+parse tool text as JSON).
+
+Run over stdio by default:
 
     uv run python examples/support_mcp/server.py
 

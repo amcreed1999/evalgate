@@ -15,6 +15,7 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from evalgate.config import AgentTarget, CaseConfig, McpTarget, PromptTarget, SuiteConfig
@@ -23,8 +24,10 @@ from evalgate.models import (
     ChatMessage,
     GenerateRequest,
     GenerateResult,
+    ProviderName,
     RunResult,
     Score,
+    TargetType,
     ToolSpec,
     Trace,
 )
@@ -121,7 +124,7 @@ async def _run_prompt_case(
             GenerateRequest(
                 model=target.model,
                 system=target.system_prompt,
-                messages=[ChatMessage(role="user", content=case.input or "")],
+                messages=(ChatMessage(role="user", content=case.input or ""),),
                 max_tokens=target.max_tokens,
             ),
             max_retries=max_retries,
@@ -148,7 +151,7 @@ async def _run_mcp_case(
         call = await session.call_tool(case.tool or "", case.arguments)
         trace = Trace(
             output=call.output,
-            tool_calls=[call],
+            tool_calls=(call,),
             latency_ms=(time.perf_counter() - started) * 1000,
             cost_usd=0.0,
             error=None,
@@ -189,14 +192,16 @@ async def _run_agent_case(
             max_retries=max_retries,
             sleep=sleep,
         )
-        trace.latency_ms = (time.perf_counter() - started) * 1000
+        latency_ms = (time.perf_counter() - started) * 1000
+        cost = 0.0
         if trace.error is None:
-            trace.cost_usd = cost_usd(
+            cost = cost_usd(
                 target.model,
                 trace.input_tokens,
                 trace.output_tokens,
                 trace.cache_read_tokens,
             )
+        trace = replace(trace, latency_ms=latency_ms, cost_usd=cost)
     except Exception as exc:  # noqa: BLE001
         trace = Trace(output="", latency_ms=(time.perf_counter() - started) * 1000, error=str(exc))
     return await _finish_case(suite, case, trace, repeat_index)
@@ -229,11 +234,14 @@ async def _finish_case(
     suite: SuiteConfig, case: CaseConfig, trace: Trace, repeat_index: int
 ) -> CaseResult:
     scores = await score_trace(suite, case, trace)
+    judge_cost = sum(score.judge_cost_usd for score in scores)
+    if judge_cost:
+        trace = replace(trace, judge_cost_usd=trace.judge_cost_usd + judge_cost)
     passed = bool(scores) and all(score.passed for score in scores)
     return CaseResult(
         case_id=case.id,
         passed=passed,
-        scores=scores,
+        scores=tuple(scores),
         trace=trace,
         repeat_index=repeat_index,
     )
@@ -274,19 +282,20 @@ def summarise(
     latencies = [case.trace.latency_ms for case in results]
     passed = sum(1 for case in results if case.passed)
     target = suite.target
-    provider = getattr(target, "provider", "mcp")
-    model = getattr(target, "model", "")
+    provider: ProviderName = getattr(target, "provider", "mcp")
+    model = str(getattr(target, "model", "") or "")
+    target_type: TargetType = target.type
     return RunResult(
         schema_version=1,
         suite_name=suite.name,
         suite_path=str(suite.suite_dir),
-        target_type=target.type,
-        provider=str(provider),
-        model=str(model),
+        target_type=target_type,
+        provider=provider,
+        model=model,
         started_at=started,
         git_sha=None,
         git_branch=None,
-        cases=results,
+        cases=tuple(results),
         pass_rate=(passed / len(results)) if results else 0.0,
         total_cost_usd=sum(case.trace.cost_usd for case in results),
         total_judge_cost_usd=sum(case.trace.judge_cost_usd for case in results),
