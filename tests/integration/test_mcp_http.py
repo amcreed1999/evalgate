@@ -45,7 +45,7 @@ async def test_streamable_http_client() -> None:
                     SERVER.parent,
                 ) as session:
                     call = await session.call_tool("lookup_order", {"order_id": "ORD-2001"})
-                    assert call.structured is not None
+                    assert isinstance(call.structured, dict)
                     assert call.structured["item"] == "desk lamp"
                     return
             except Exception as exc:  # noqa: BLE001 — server may still be starting

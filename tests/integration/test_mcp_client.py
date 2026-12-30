@@ -19,7 +19,7 @@ async def test_stdio_client_lists_and_calls_tools() -> None:
         assert names == {"lookup_order", "check_refund_policy", "create_ticket"}
         call = await session.call_tool("lookup_order", {"order_id": "ORD-1042"})
         assert call.is_error is False
-        assert call.structured is not None
+        assert isinstance(call.structured, dict)
         assert call.structured["status"] == "delivered"
 
 
@@ -42,3 +42,4 @@ async def test_mock_agent_suite_passes() -> None:
         if not case.passed
     ]
     assert failed == [], failed
+    assert result.total_judge_cost_usd > 0

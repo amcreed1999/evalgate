@@ -7,12 +7,10 @@ ticket". A judge can grade the prose; this scorer grades the tool path.
 
 from __future__ import annotations
 
-from typing import Any
-
 from jsonschema import Draft202012Validator
 
 from evalgate.config import CaseConfig, ExpectedTool, McpToolCallScorerConfig
-from evalgate.models import Score, ToolCall, Trace
+from evalgate.models import JSONObject, Score, ToolCall, Trace
 
 
 class McpToolCallScorer:
@@ -59,9 +57,7 @@ class McpToolCallScorer:
         )
 
 
-def _unordered_problems(
-    calls: tuple[ToolCall, ...] | list[ToolCall], expected: list[ExpectedTool]
-) -> list[str]:
+def _unordered_problems(calls: tuple[ToolCall, ...], expected: list[ExpectedTool]) -> list[str]:
     problems: list[str] = []
     unused = list(calls)
     for want in expected:
@@ -73,9 +69,7 @@ def _unordered_problems(
     return problems
 
 
-def _ordered_problems(
-    calls: tuple[ToolCall, ...] | list[ToolCall], expected: list[ExpectedTool]
-) -> list[str]:
+def _ordered_problems(calls: tuple[ToolCall, ...], expected: list[ExpectedTool]) -> list[str]:
     """Expected tools must appear in order, not necessarily adjacently."""
     problems: list[str] = []
     index = 0
@@ -105,7 +99,7 @@ def _matches(call: ToolCall, want: ExpectedTool) -> bool:
     return True
 
 
-def _is_subset(expected: dict[str, Any], actual: dict[str, Any]) -> bool:
+def _is_subset(expected: JSONObject, actual: JSONObject) -> bool:
     for key, value in expected.items():
         if key not in actual:
             return False

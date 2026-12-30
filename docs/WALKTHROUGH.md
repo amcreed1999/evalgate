@@ -16,11 +16,13 @@ Relative paths (MCP `cwd`, `schema_file`) resolve from the suite file's director
 
 ## 2. Runtime records — [`src/evalgate/models.py`](../src/evalgate/models.py)
 
-Config types describe the input file. Frozen dataclasses describe what happened:
+Config types describe the input file. Dataclasses describe what happened:
 
-- [`Trace`](../src/evalgate/models.py) is the only object scorers read: final text, tool calls, tokens, latency, app cost, judge cost. Records are immutable; the runner uses `dataclasses.replace` when it needs an updated copy.
-- [`ToolCall`](../src/evalgate/models.py) is one completed MCP invocation, including `is_error`. `structured` is MCP `structuredContent` only. MCP reports tool failure as a result, not an exception, so the agent can read the error and try again.
-- [`RunResult`](../src/evalgate/models.py) is the JSON artifact written under `.evalgate/runs/`. Provider, target type, and case-flip status are Literals; tool args and schemas use a `JSONObject` alias rather than `dict[str, Any]`.
+- [`Trace`](../src/evalgate/models.py) is the only object scorers read: final text, tool calls, tokens, latency, app cost, judge cost.
+- [`ToolCall`](../src/evalgate/models.py) is one completed MCP invocation, including `is_error`. MCP reports tool failure as a result, not an exception, so the agent can read the error and try again.
+- [`RunResult`](../src/evalgate/models.py) is the JSON artifact written under `.evalgate/runs/`.
+
+Every record is a frozen dataclass with tuple fields. When the runner needs to add latency or cost later, it builds a copy with `dataclasses.replace`. Fixed vocabularies such as provider names, target types, stop reasons, and case-flip statuses are `Literal` types. Tool arguments, schemas, and structured output use the `JSONValue` and `JSONObject` aliases. `__post_init__` rejects a score outside 0..1 and negative tokens, latency, or cost.
 
 ## 3. Providers — [`src/evalgate/providers/`](../src/evalgate/providers/)
 
@@ -40,7 +42,7 @@ MCP is JSON-RPC with a tool schema. The official SDK client hides the framing.
 
 **Streamable HTTP.** The same session takes a URL such as `http://127.0.0.1:8000/mcp`. The SDK POSTs JSON-RPC and reads either a JSON body or an SSE stream. No subprocess. This is the transport you use for a server that is already running.
 
-After connect, [`list_tools`](../src/evalgate/providers/mcp_client.py) returns each tool's name, description, and JSON Schema. [`call_tool`](../src/evalgate/providers/mcp_client.py) records text, MCP `structuredContent`, error flag, and latency. It does not guess JSON from text; older servers that only return JSON in text can opt in with the `json_schema` scorer's `parse_text_json: true`.
+After connect, [`list_tools`](../src/evalgate/providers/mcp_client.py) returns each tool's name, description, and JSON Schema. [`call_tool`](../src/evalgate/providers/mcp_client.py) records text, MCP `structuredContent`, error flag, and latency. `structuredContent` is the only source of structured data, so text that looks like JSON stays text. The demo tools return dicts, which FastMCP sends as `structuredContent`.
 
 ## 5. Agent loop — [`src/evalgate/providers/agent.py`](../src/evalgate/providers/agent.py)
 
@@ -57,7 +59,7 @@ Anthropic wants `input_schema`; OpenAI wants `function.parameters`. Both adapter
 [`build_scorer`](../src/evalgate/scorers/base.py) maps YAML `type:` to a scorer. Every scorer returns a [`Score`](../src/evalgate/models.py) with `passed`, a 0..1 `value`, and a `reason`.
 
 - Text checks in [`text.py`](../src/evalgate/scorers/text.py) are free and deterministic.
-- [`JsonSchemaScorer`](../src/evalgate/scorers/schema.py) validates model text or one tool's structured return against Draft 2020-12, the same dialect MCP uses.
+- [`JsonSchemaScorer`](../src/evalgate/scorers/schema.py) validates model text or one tool's `structuredContent` against Draft 2020-12, the same dialect MCP uses. For older servers that only return JSON as text, set `parse_text_json: true` alongside `tool`.
 - [`McpToolCallScorer`](../src/evalgate/scorers/mcp_tools.py) checks the trajectory: expected tools, `args_subset`, optional `args_schema`, forbidden tools, order, max calls, and tool errors. Prefer this over a judge when the requirement is "look up the order before opening a ticket".
 - [`LlmJudgeScorer`](../src/evalgate/scorers/llm_judge.py) sends the input, output, rubric, and optional tool trace to a judge model and requires JSON `{"score", "passed", "reason"}`. The case passes when `score >= pass_threshold`. Judge tokens land on `Score.judge_cost_usd` and the runner folds them into `Trace.judge_cost_usd`, separate from app cost. Use a different model from the system under test when you can; a model grading itself tends to agree with itself.
 - [`BudgetScorer`](../src/evalgate/scorers/budgets.py) compares the case's wall-clock milliseconds and USD to per-case ceilings.

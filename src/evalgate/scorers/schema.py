@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from jsonschema import Draft202012Validator
 
 from evalgate.config import CaseConfig, JsonSchemaScorerConfig
-from evalgate.models import Score, Trace
+from evalgate.models import JSONObject, JSONValue, Score, Trace
 
 
 class JsonSchemaScorer:
@@ -46,7 +45,7 @@ class JsonSchemaScorer:
         )
 
 
-def _load_schema(config: JsonSchemaScorerConfig, suite_dir: Path) -> dict[str, Any]:
+def _load_schema(config: JsonSchemaScorerConfig, suite_dir: Path) -> JSONObject:
     if config.schema_ is not None:
         return config.schema_
     assert config.schema_file is not None
@@ -59,7 +58,9 @@ def _load_schema(config: JsonSchemaScorerConfig, suite_dir: Path) -> dict[str, A
     return loaded
 
 
-def _payload(trace: Trace, tool: str | None, *, parse_text_json: bool) -> tuple[Any, str | None]:
+def _payload(
+    trace: Trace, tool: str | None, *, parse_text_json: bool
+) -> tuple[JSONValue, str | None]:
     if tool:
         for call in reversed(trace.tool_calls):
             if call.name == tool:
@@ -76,7 +77,7 @@ def _payload(trace: Trace, tool: str | None, *, parse_text_json: bool) -> tuple[
     return _parse_json(trace.output)
 
 
-def _parse_json(text: str) -> tuple[Any, str | None]:
+def _parse_json(text: str) -> tuple[JSONValue, str | None]:
     stripped = text.strip()
     try:
         return json.loads(stripped), None

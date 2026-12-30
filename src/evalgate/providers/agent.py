@@ -63,19 +63,14 @@ async def run_agent(
             break
 
         messages.append(
-            ChatMessage(
-                role="assistant",
-                content=generated.text,
-                tool_calls=generated.tool_calls,
-            )
+            ChatMessage(role="assistant", content=generated.text, tool_calls=generated.tool_calls)
         )
         for call in generated.tool_calls:
             result = await session.call_tool(call.name, call.arguments)
             recorded.append(result)
-            # Prefer structuredContent; fall back to text for the model message.
             # Prefix the tool name so the offline mock can find each result
             # without a side channel. Live models see the same text.
-            body = json.dumps(result.structured) if result.structured is not None else result.output
+            body = result.output or json.dumps(result.structured)
             messages.append(
                 ChatMessage(
                     role="tool",

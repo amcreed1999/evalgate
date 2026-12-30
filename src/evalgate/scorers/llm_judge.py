@@ -66,7 +66,7 @@ class LlmJudgeScorer:
         return Score(
             name=self.name,
             passed=passed,
-            value=max(0.0, min(1.0, score)),
+            value=score,
             reason=reason,
             judge_cost_usd=judge_cost,
         )

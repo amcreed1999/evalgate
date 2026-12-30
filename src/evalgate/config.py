@@ -8,10 +8,12 @@ with a path, instead of being silently ignored at score time.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError, model_validator
+
+from evalgate.models import JSONObject, ProviderName
 
 
 class ConfigError(ValueError):
@@ -37,7 +39,7 @@ McpConfig = Annotated[StdioMcpConfig | HttpMcpConfig, Field(discriminator="trans
 
 class PromptTarget(BaseModel):
     type: Literal["prompt"]
-    provider: Literal["anthropic", "openai", "mock"]
+    provider: ProviderName
     model: str
     system_prompt: str | None = None
     max_tokens: int = 1024
@@ -50,7 +52,7 @@ class McpTarget(BaseModel):
 
 class AgentTarget(BaseModel):
     type: Literal["agent"]
-    provider: Literal["anthropic", "openai", "mock"]
+    provider: ProviderName
     model: str
     system_prompt: str | None = None
     max_turns: int = 4
@@ -94,13 +96,12 @@ class CostScorerConfig(BaseModel):
 class JsonSchemaScorerConfig(BaseModel):
     type: Literal["json_schema"]
     # Inline schema, or a path relative to the suite file.
-    schema_: dict[str, Any] | None = Field(default=None, alias="schema")
+    schema_: JSONObject | None = Field(default=None, alias="schema")
     schema_file: str | None = None
     # When set, validate that MCP tool's structuredContent instead of the text.
     tool: str | None = None
-    # Older MCP servers may only put JSON in text content. Opt in to parse
-    # that text when `tool` is set and structuredContent is missing. Off by
-    # default so the client/scorer do not silently guess.
+    # For older MCP servers that only put JSON in text content: parse that
+    # text when `tool` is set and structuredContent is missing.
     parse_text_json: bool = False
 
     model_config = {"populate_by_name": True}
@@ -114,13 +115,13 @@ class JsonSchemaScorerConfig(BaseModel):
 
 class ExpectedTool(BaseModel):
     name: str
-    args_subset: dict[str, Any] | None = None
-    args_schema: dict[str, Any] | None = None
+    args_subset: JSONObject | None = None
+    args_schema: JSONObject | None = None
 
 
 class LlmJudgeScorerConfig(BaseModel):
     type: Literal["llm_judge"]
-    provider: Literal["anthropic", "openai", "mock"]
+    provider: ProviderName
     model: str
     rubric: str
     pass_threshold: float = 0.8
@@ -167,7 +168,7 @@ class CaseConfig(BaseModel):
     # Prompt / agent user message. Direct MCP cases use `tool` + `arguments`.
     input: str | None = None
     tool: str | None = None
-    arguments: dict[str, Any] = Field(default_factory=dict)
+    arguments: JSONObject = Field(default_factory=dict)
     scorers: list[ScorerConfig] = Field(default_factory=list)
     # Offline stand-in for the model. Ignored unless the provider is `mock`.
     mock_output: str | None = None

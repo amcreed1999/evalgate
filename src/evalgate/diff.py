@@ -31,10 +31,8 @@ def diff_runs(
     pass_delta = 0.0
     cost_pct = 0.0
     latency_pct = 0.0
-    baseline_rate = current.pass_rate
 
     if baseline is not None:
-        baseline_rate = baseline.pass_rate
         pass_delta = current.pass_rate - baseline.pass_rate
         cost_pct = _pct_change(baseline.total_cost_usd, current.total_cost_usd)
         latency_pct = _pct_change(baseline.p95_latency_ms, current.p95_latency_ms)
@@ -63,8 +61,6 @@ def diff_runs(
         cost_delta_pct=cost_pct,
         p95_latency_delta_pct=latency_pct,
         flips=tuple(flips),
-        baseline_pass_rate=baseline_rate,
-        current_pass_rate=current.pass_rate,
     )
 
 
@@ -111,12 +107,5 @@ def _flips(baseline: RunResult, current: RunResult) -> list[CaseFlip]:
             status = "improvement"
         else:
             status = "unchanged"
-        flips.append(
-            CaseFlip(
-                case_id=case_id,
-                status=status,
-                baseline_passed=old,
-                current_passed=new,
-            )
-        )
+        flips.append(CaseFlip(case_id=case_id, status=status))
     return flips

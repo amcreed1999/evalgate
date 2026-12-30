@@ -7,10 +7,10 @@ from evalgate.scorers.mcp_tools import McpToolCallScorer
 CASE = CaseConfig(id="c", input="hi")
 
 
-def _call(name: str, **arguments: object) -> ToolCall:
+def _call(name: str, **arguments: str) -> ToolCall:
     return ToolCall(
         name=name,
-        arguments=dict(arguments),  # type: ignore[arg-type]
+        arguments=dict(arguments),
         output="{}",
         structured={},
         is_error=False,

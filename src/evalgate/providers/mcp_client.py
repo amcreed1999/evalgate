@@ -17,10 +17,9 @@ import asyncio
 import time
 from pathlib import Path
 from types import TracebackType
-from typing import Any, cast
 
 from mcp import Client, StdioServerParameters
-from mcp.types import TextContent
+from mcp.types import ContentBlock, TextContent
 
 from evalgate.config import HttpMcpConfig, McpConfig, StdioMcpConfig
 from evalgate.models import JSONObject, ToolCall, ToolSpec
@@ -69,12 +68,11 @@ class McpSession:
             result = await client.list_tools()
         specs: list[ToolSpec] = []
         for tool in result.tools:
-            schema = tool.input_schema if isinstance(tool.input_schema, dict) else {}
             specs.append(
                 ToolSpec(
                     name=tool.name,
                     description=tool.description or "",
-                    input_schema=cast(JSONObject, schema),
+                    input_schema=tool.input_schema,
                 )
             )
         return specs
@@ -82,24 +80,24 @@ class McpSession:
     async def call_tool(self, name: str, arguments: JSONObject) -> ToolCall:
         """Invoke one tool and record latency, text, structured JSON, and errors.
 
-        `structured` is taken only from MCP `structuredContent`. Text content
-        that happens to be JSON is left in `output`; the client does not guess.
-        A tool that fails comes back as `is_error=True` rather than raising —
-        MCP's contract so the model can read the error and decide next steps.
+        `structured` comes only from MCP `structuredContent`. Text that looks
+        like JSON stays text.
+
+        A tool that fails comes back as `is_error=True` rather than raising.
+        That is MCP's contract: the model is supposed to read the error and
+        decide what to do next. The scorer decides whether an error fails the case.
         """
         client = self._require()
         started = time.perf_counter()
         async with self._lock:
             result = await client.call_tool(name, arguments)
         latency_ms = (time.perf_counter() - started) * 1000
-        # structuredContent is the only structured source; do not parse text as JSON.
-        structured = cast(JSONObject | None, result.structured_content)
         return ToolCall(
             name=name,
             arguments=arguments,
             output=_content_text(result.content),
-            structured=structured,
-            is_error=bool(result.is_error),
+            structured=result.structured_content,
+            is_error=result.is_error,
             latency_ms=latency_ms,
         )
 
@@ -109,11 +107,5 @@ class McpSession:
         return self._client
 
 
-def _content_text(content: list[Any]) -> str:
-    parts: list[str] = []
-    for block in content:
-        if isinstance(block, TextContent):
-            parts.append(block.text)
-        elif getattr(block, "text", None):
-            parts.append(str(block.text))
-    return "\n".join(parts)
+def _content_text(content: list[ContentBlock]) -> str:
+    return "\n".join(block.text for block in content if isinstance(block, TextContent))

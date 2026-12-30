@@ -11,12 +11,11 @@ import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from evalgate.models import (
     CaseResult,
-    JSONObject,
-    ProviderName,
+    RunProvider,
     RunResult,
     Score,
     TargetType,
@@ -26,6 +25,8 @@ from evalgate.models import (
 
 SCHEMA_VERSION = 1
 RUNS_DIR = Path(".evalgate") / "runs"
+_TARGET_TYPES: tuple[TargetType, ...] = ("prompt", "mcp", "agent")
+_PROVIDERS: tuple[RunProvider, ...] = ("anthropic", "openai", "mock", "mcp")
 
 
 class StorageError(ValueError):
@@ -69,7 +70,10 @@ def load_run(path: Path) -> RunResult:
     version = raw.get("schema_version")
     if version != SCHEMA_VERSION:
         raise StorageError(f"{path} has schema_version {version!r}, expected {SCHEMA_VERSION}")
-    return run_from_dict(raw)
+    try:
+        return run_from_dict(raw)
+    except (KeyError, ValueError) as exc:
+        raise StorageError(f"invalid run file {path}: {exc}") from exc
 
 
 def run_to_dict(result: RunResult) -> dict[str, Any]:
@@ -78,14 +82,12 @@ def run_to_dict(result: RunResult) -> dict[str, Any]:
 
 def run_from_dict(raw: dict[str, Any]) -> RunResult:
     cases = tuple(_case_from_dict(item) for item in raw.get("cases", []))
-    target_type = cast(TargetType, str(raw.get("target_type", "prompt")))
-    provider = cast(ProviderName, str(raw.get("provider", "mock")))
     return RunResult(
         schema_version=int(raw["schema_version"]),
         suite_name=str(raw["suite_name"]),
         suite_path=str(raw.get("suite_path", "")),
-        target_type=target_type,
-        provider=provider,
+        target_type=_one_of(raw, "target_type", _TARGET_TYPES),
+        provider=_one_of(raw, "provider", _PROVIDERS),
         model=str(raw.get("model", "")),
         started_at=str(raw.get("started_at", "")),
         git_sha=raw.get("git_sha"),
@@ -101,14 +103,22 @@ def run_from_dict(raw: dict[str, Any]) -> RunResult:
     )
 
 
+def _one_of[T: str](raw: dict[str, Any], key: str, allowed: tuple[T, ...]) -> T:
+    value = raw.get(key)
+    for option in allowed:
+        if value == option:
+            return option
+    raise StorageError(f"unknown {key} {value!r}")
+
+
 def _case_from_dict(raw: dict[str, Any]) -> CaseResult:
     trace_raw = raw.get("trace") or {}
     tool_calls = tuple(
         ToolCall(
             name=str(call["name"]),
-            arguments=cast(JSONObject, dict(call.get("arguments") or {})),
+            arguments=dict(call.get("arguments") or {}),
             output=str(call.get("output", "")),
-            structured=_structured(call.get("structured")),
+            structured=call.get("structured"),
             is_error=bool(call.get("is_error", False)),
             latency_ms=float(call.get("latency_ms", 0.0)),
         )
@@ -142,9 +152,3 @@ def _case_from_dict(raw: dict[str, Any]) -> CaseResult:
         trace=trace,
         repeat_index=int(raw.get("repeat_index", 0)),
     )
-
-
-def _structured(value: object) -> JSONObject | None:
-    if isinstance(value, dict):
-        return cast(JSONObject, value)
-    return None

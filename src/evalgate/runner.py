@@ -24,10 +24,9 @@ from evalgate.models import (
     ChatMessage,
     GenerateRequest,
     GenerateResult,
-    ProviderName,
+    RunProvider,
     RunResult,
     Score,
-    TargetType,
     ToolSpec,
     Trace,
 )
@@ -234,9 +233,7 @@ async def _finish_case(
     suite: SuiteConfig, case: CaseConfig, trace: Trace, repeat_index: int
 ) -> CaseResult:
     scores = await score_trace(suite, case, trace)
-    judge_cost = sum(score.judge_cost_usd for score in scores)
-    if judge_cost:
-        trace = replace(trace, judge_cost_usd=trace.judge_cost_usd + judge_cost)
+    trace = replace(trace, judge_cost_usd=sum(score.judge_cost_usd for score in scores))
     passed = bool(scores) and all(score.passed for score in scores)
     return CaseResult(
         case_id=case.id,
@@ -282,14 +279,13 @@ def summarise(
     latencies = [case.trace.latency_ms for case in results]
     passed = sum(1 for case in results if case.passed)
     target = suite.target
-    provider: ProviderName = getattr(target, "provider", "mcp")
-    model = str(getattr(target, "model", "") or "")
-    target_type: TargetType = target.type
+    provider: RunProvider = "mcp" if isinstance(target, McpTarget) else target.provider
+    model = "" if isinstance(target, McpTarget) else target.model
     return RunResult(
         schema_version=1,
         suite_name=suite.name,
         suite_path=str(suite.suite_dir),
-        target_type=target_type,
+        target_type=target.type,
         provider=provider,
         model=model,
         started_at=started,

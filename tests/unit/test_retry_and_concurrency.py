@@ -38,7 +38,7 @@ async def test_retry_recovers_from_rate_limit() -> None:
     provider = FlakyProvider(failures=2)
     result = await generate_with_retry(
         provider,
-        GenerateRequest(model="mock", messages=[]),
+        GenerateRequest(model="mock", messages=()),
         max_retries=3,
         sleep=fake_sleep,
     )
@@ -56,7 +56,7 @@ async def test_retry_gives_up() -> None:
     with pytest.raises(RateLimitError):
         await generate_with_retry(
             provider,
-            GenerateRequest(model="mock", messages=[]),
+            GenerateRequest(model="mock", messages=()),
             max_retries=2,
             sleep=fake_sleep,
         )

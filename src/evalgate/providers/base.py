@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from evalgate.models import GenerateRequest, GenerateResult, StopReason
+from evalgate.models import GenerateRequest, GenerateResult, ProviderName
 
 
 class Provider(Protocol):
     """A chat model. `generate` is one round trip; the agent loop calls it repeatedly."""
 
-    name: str
+    @property
+    def name(self) -> ProviderName: ...
 
     async def generate(self, request: GenerateRequest) -> GenerateResult:
         """Return text and/or tool-call requests, plus token usage."""
@@ -25,25 +26,7 @@ class ProviderError(RuntimeError):
     """A provider call failed after retries, or the adapter is misconfigured."""
 
 
-def normalize_stop_reason(raw: str | None) -> StopReason:
-    """Map Anthropic / OpenAI stop strings onto the shared StopReason literal."""
-    value = (raw or "stop").lower()
-    mapping: dict[str, StopReason] = {
-        "stop": "stop",
-        "end_turn": "stop",
-        "stop_sequence": "stop",
-        "tool_use": "tool_use",
-        "tool_calls": "tool_use",
-        "function_call": "tool_use",
-        "length": "length",
-        "max_tokens": "length",
-        "error": "error",
-        "content_filter": "error",
-    }
-    return mapping.get(value, "stop")
-
-
-def build_provider(name: str) -> Provider:
+def build_provider(name: ProviderName) -> Provider:
     """Construct a provider by the name used in YAML (`mock`, `anthropic`, `openai`)."""
     if name == "mock":
         from evalgate.providers.mock import MockProvider

@@ -10,12 +10,26 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from evalgate.models import ChatMessage, GenerateRequest, GenerateResult, ToolCallRequest
-from evalgate.providers.base import ProviderError, normalize_stop_reason
+from evalgate.models import (
+    ChatMessage,
+    GenerateRequest,
+    GenerateResult,
+    ProviderName,
+    StopReason,
+    ToolCallRequest,
+)
+from evalgate.providers.base import ProviderError
+
+_STOP_REASONS: dict[str, StopReason] = {
+    "end_turn": "stop",
+    "stop_sequence": "stop",
+    "tool_use": "tool_use",
+    "max_tokens": "length",
+}
 
 
 class AnthropicProvider:
-    name = "anthropic"
+    name: ProviderName = "anthropic"
 
     def __init__(self, client: Any | None = None) -> None:
         if client is not None:
@@ -49,9 +63,7 @@ class AnthropicProvider:
         return _from_anthropic_message(message)
 
 
-def _to_anthropic_messages(
-    messages: tuple[ChatMessage, ...] | list[ChatMessage],
-) -> list[dict[str, Any]]:
+def _to_anthropic_messages(messages: tuple[ChatMessage, ...]) -> list[dict[str, Any]]:
     """Convert the neutral history into Anthropic content blocks.
 
     Tool results are `user` messages containing `tool_result` blocks. Anthropic
@@ -101,8 +113,9 @@ def _from_anthropic_message(message: Any) -> GenerateResult:
         if block_type == "text":
             text_parts.append(block.text)
         elif block_type == "tool_use":
-            raw_args = dict(block.input) if isinstance(block.input, dict) else {}
-            tool_calls.append(ToolCallRequest(id=block.id, name=block.name, arguments=raw_args))
+            tool_calls.append(
+                ToolCallRequest(id=block.id, name=block.name, arguments=dict(block.input))
+            )
     usage = message.usage
     return GenerateResult(
         text="".join(text_parts),
@@ -110,5 +123,5 @@ def _from_anthropic_message(message: Any) -> GenerateResult:
         input_tokens=int(getattr(usage, "input_tokens", 0) or 0),
         output_tokens=int(getattr(usage, "output_tokens", 0) or 0),
         cache_read_tokens=int(getattr(usage, "cache_read_input_tokens", 0) or 0),
-        stop_reason=normalize_stop_reason(getattr(message, "stop_reason", None)),
+        stop_reason=_STOP_REASONS.get(message.stop_reason, "other"),
     )

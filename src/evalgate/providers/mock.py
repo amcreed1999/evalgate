@@ -18,6 +18,7 @@ from evalgate.models import (
     GenerateRequest,
     GenerateResult,
     JSONObject,
+    ProviderName,
     ToolCallRequest,
 )
 
@@ -36,7 +37,7 @@ def regression_enabled() -> bool:
 
 
 class MockProvider:
-    name = "mock"
+    name: ProviderName = "mock"
 
     def __init__(self, case_id: str = "") -> None:
         self.case_id = case_id
@@ -114,7 +115,7 @@ def _tool_result(name: str, arguments: JSONObject) -> GenerateResult:
     )
 
 
-def _called_tool_names(messages: tuple[ChatMessage, ...] | list[ChatMessage]) -> set[str]:
+def _called_tool_names(messages: tuple[ChatMessage, ...]) -> set[str]:
     names: set[str] = set()
     for message in messages:
         for call in message.tool_calls:
@@ -127,7 +128,7 @@ def _extract_order_id(text: str) -> str | None:
     return match.group(0).upper() if match else None
 
 
-def _tool_payload(messages: tuple[ChatMessage, ...] | list[ChatMessage], name: str) -> JSONObject:
+def _tool_payload(messages: tuple[ChatMessage, ...], name: str) -> JSONObject:
     for message in messages:
         if message.role != "tool":
             continue
@@ -147,7 +148,7 @@ def _final_answer(
     order_id: str,
     lookup: JSONObject,
     policy: JSONObject,
-    messages: tuple[ChatMessage, ...] | list[ChatMessage],
+    messages: tuple[ChatMessage, ...],
     wants_refund: bool,
 ) -> str:
     if not lookup or lookup.get("found") is False or "not found" in str(lookup).lower():
@@ -192,7 +193,7 @@ def _mock_judge(prompt: str) -> str:
     return json.dumps(verdict)
 
 
-def _ticket_id(messages: tuple[ChatMessage, ...] | list[ChatMessage]) -> str | None:
+def _ticket_id(messages: tuple[ChatMessage, ...]) -> str | None:
     for message in messages:
         match = re.search(r"TKT-[A-Z0-9]+", message.content)
         if match:

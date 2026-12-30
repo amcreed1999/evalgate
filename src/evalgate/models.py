@@ -5,9 +5,8 @@ evalgate itself, not parsed from user YAML. Config validation lives in
 config.py. Keeping the two separate makes it obvious which types are a
 public file format and which are in-memory results.
 
-Records are frozen. Scorers and reporters read them; callers that need a
-changed copy use `dataclasses.replace` (see git metadata on RunResult, or
-latency/cost on Trace after an agent loop).
+Records are frozen. To add a value later, build a copy with
+`dataclasses.replace`, as the runner does for latency and cost.
 """
 
 from __future__ import annotations
@@ -15,23 +14,29 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-# JSON as returned by MCP tools and LLM structured output.
-type JSONPrimitive = str | int | float | bool | None
-type JSONValue = JSONPrimitive | list[JSONValue] | dict[str, JSONValue]
+# Tool arguments, JSON Schemas, and structured tool output.
+type JSONValue = str | int | float | bool | None | list[JSONValue] | dict[str, JSONValue]
 type JSONObject = dict[str, JSONValue]
 
 Role = Literal["user", "assistant", "tool"]
-ProviderName = Literal["anthropic", "openai", "mock", "mcp"]
+ProviderName = Literal["anthropic", "openai", "mock"]
+# Direct MCP runs call no model, so they are recorded under "mcp".
+RunProvider = ProviderName | Literal["mcp"]
 TargetType = Literal["prompt", "mcp", "agent"]
-# Normalised across providers. Anthropic `end_turn` and OpenAI `stop` both
-# become `stop`; OpenAI `tool_calls` becomes `tool_use`.
-StopReason = Literal["stop", "tool_use", "length", "error"]
+# Each adapter maps its provider's own stop reasons onto these.
+StopReason = Literal["stop", "tool_use", "length", "other"]
 CaseFlipStatus = Literal["regression", "improvement", "new", "removed", "unchanged"]
 
 
-def _require_non_negative(name: str, value: float | int) -> None:
-    if value < 0:
-        raise ValueError(f"{name} must be >= 0, got {value}")
+def _check_non_negative(**values: float) -> None:
+    for name, value in values.items():
+        if value < 0:
+            raise ValueError(f"{name} must be >= 0, got {value}")
+
+
+def _check_unit(name: str, value: float) -> None:
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be in 0..1, got {value}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,9 +82,6 @@ class GenerateRequest:
     tools: tuple[ToolSpec, ...] | None = None
     max_tokens: int = 1024
 
-    def __post_init__(self) -> None:
-        _require_non_negative("max_tokens", self.max_tokens)
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GenerateResult:
@@ -93,29 +95,30 @@ class GenerateResult:
     stop_reason: StopReason = "stop"
 
     def __post_init__(self) -> None:
-        _require_non_negative("input_tokens", self.input_tokens)
-        _require_non_negative("output_tokens", self.output_tokens)
-        _require_non_negative("cache_read_tokens", self.cache_read_tokens)
+        _check_non_negative(
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens,
+            cache_read_tokens=self.cache_read_tokens,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ToolCall:
     """A completed MCP tool call, captured for trajectory scoring.
 
-    `structured` is MCP `structuredContent` only. Text payloads that happen
-    to be JSON are left in `output`; scorers that need to parse them must
-    opt in explicitly.
+    `structured` holds only the MCP `structuredContent` field, which may be
+    any JSON value. Text content always stays in `output`.
     """
 
     name: str
     arguments: JSONObject
     output: str
-    structured: JSONObject | None
+    structured: JSONValue
     is_error: bool
     latency_ms: float
 
     def __post_init__(self) -> None:
-        _require_non_negative("latency_ms", self.latency_ms)
+        _check_non_negative(latency_ms=self.latency_ms)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,12 +140,14 @@ class Trace:
     error: str | None = None
 
     def __post_init__(self) -> None:
-        _require_non_negative("input_tokens", self.input_tokens)
-        _require_non_negative("output_tokens", self.output_tokens)
-        _require_non_negative("cache_read_tokens", self.cache_read_tokens)
-        _require_non_negative("latency_ms", self.latency_ms)
-        _require_non_negative("cost_usd", self.cost_usd)
-        _require_non_negative("judge_cost_usd", self.judge_cost_usd)
+        _check_non_negative(
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens,
+            cache_read_tokens=self.cache_read_tokens,
+            latency_ms=self.latency_ms,
+            cost_usd=self.cost_usd,
+            judge_cost_usd=self.judge_cost_usd,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -153,13 +158,12 @@ class Score:
     passed: bool
     value: float
     reason: str
-    # Judge tokens only. Summed into Trace.judge_cost_usd by the runner.
+    # What this scorer spent. The runner sums it into Trace.judge_cost_usd.
     judge_cost_usd: float = 0.0
 
     def __post_init__(self) -> None:
-        if not 0.0 <= self.value <= 1.0:
-            raise ValueError(f"Score.value must be in 0..1, got {self.value}")
-        _require_non_negative("judge_cost_usd", self.judge_cost_usd)
+        _check_unit("Score.value", self.value)
+        _check_non_negative(judge_cost_usd=self.judge_cost_usd)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -172,9 +176,6 @@ class CaseResult:
     trace: Trace
     repeat_index: int = 0
 
-    def __post_init__(self) -> None:
-        _require_non_negative("repeat_index", self.repeat_index)
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunResult:
@@ -184,7 +185,7 @@ class RunResult:
     suite_name: str
     suite_path: str
     target_type: TargetType
-    provider: ProviderName
+    provider: RunProvider
     model: str
     started_at: str
     git_sha: str | None
@@ -199,22 +200,19 @@ class RunResult:
     gates: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if not 0.0 <= self.pass_rate <= 1.0:
-            raise ValueError(f"pass_rate must be in 0..1, got {self.pass_rate}")
-        _require_non_negative("total_cost_usd", self.total_cost_usd)
-        _require_non_negative("total_judge_cost_usd", self.total_judge_cost_usd)
-        _require_non_negative("p50_latency_ms", self.p50_latency_ms)
-        _require_non_negative("p95_latency_ms", self.p95_latency_ms)
-        if self.repeat < 1:
-            raise ValueError(f"repeat must be >= 1, got {self.repeat}")
+        _check_unit("pass_rate", self.pass_rate)
+        _check_non_negative(
+            total_cost_usd=self.total_cost_usd,
+            total_judge_cost_usd=self.total_judge_cost_usd,
+            p50_latency_ms=self.p50_latency_ms,
+            p95_latency_ms=self.p95_latency_ms,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CaseFlip:
     case_id: str
     status: CaseFlipStatus
-    baseline_passed: bool | None
-    current_passed: bool | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -227,5 +225,3 @@ class DiffResult:
     cost_delta_pct: float
     p95_latency_delta_pct: float
     flips: tuple[CaseFlip, ...]
-    baseline_pass_rate: float
-    current_pass_rate: float
