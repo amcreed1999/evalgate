@@ -64,12 +64,18 @@ class ToolCallRequest:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ChatMessage:
-    """One turn in the provider-neutral conversation the agent loop builds."""
+    """One turn in the provider-neutral conversation the agent loop builds.
+
+    `provider_state` is an opaque blob owned by the provider that produced the
+    assistant turn. The agent loop copies it unchanged so adapters like OpenAI
+    Responses can replay reasoning / tool items on the next request.
+    """
 
     role: Role
     content: str
     tool_call_id: str | None = None
     tool_calls: tuple[ToolCallRequest, ...] = ()
+    provider_state: object | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,7 +91,11 @@ class GenerateRequest:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GenerateResult:
-    """Normalised model output. Token fields are what pricing.py bills."""
+    """Normalised model output. Token fields are what pricing.py bills.
+
+    `provider_state` is optional opaque state for the next turn (for example
+    Responses API output items). Other providers leave it None.
+    """
 
     text: str
     tool_calls: tuple[ToolCallRequest, ...]
@@ -93,6 +103,7 @@ class GenerateResult:
     output_tokens: int
     cache_read_tokens: int = 0
     stop_reason: StopReason = "stop"
+    provider_state: object | None = None
 
     def __post_init__(self) -> None:
         _check_non_negative(

@@ -30,7 +30,7 @@ Every record is a frozen dataclass with tuple fields. When the runner needs to a
 
 - [`MockProvider`](../src/evalgate/providers/mock.py) returns scripted prompt text, or drives the Support Desk tool policy for agent cases. `EVALGATE_MOCK_REGRESSION=1` skips `create_ticket` so the gate has a failure to catch.
 - [`AnthropicProvider`](../src/evalgate/providers/anthropic.py) maps Messages API content blocks and `usage.input_tokens` / `output_tokens` / `cache_read_input_tokens`.
-- [`OpenAIProvider`](../src/evalgate/providers/openai.py) uses Chat Completions. `prompt_tokens` includes cached tokens, so the adapter subtracts `cached_tokens` before pricing.
+- [`OpenAIProvider`](../src/evalgate/providers/openai.py) uses the Responses API (`responses.create`) with function tools. Reasoning items are replayed via opaque `provider_state` on assistant messages (`store=False`). `input_tokens` includes cached tokens, so the adapter subtracts `cached_tokens` before pricing.
 
 [`is_retryable`](../src/evalgate/providers/base.py) treats 429 and 5xx as transient. [`generate_with_retry`](../src/evalgate/runner.py) backs off 0.5s, 1s, 2s.
 

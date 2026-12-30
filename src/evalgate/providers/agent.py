@@ -63,7 +63,12 @@ async def run_agent(
             break
 
         messages.append(
-            ChatMessage(role="assistant", content=generated.text, tool_calls=generated.tool_calls)
+            ChatMessage(
+                role="assistant",
+                content=generated.text,
+                tool_calls=generated.tool_calls,
+                provider_state=generated.provider_state,
+            )
         )
         for call in generated.tool_calls:
             result = await session.call_tool(call.name, call.arguments)

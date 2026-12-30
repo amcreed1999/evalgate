@@ -1,19 +1,27 @@
-"""OpenAI Chat Completions adapter.
+"""OpenAI Responses API adapter.
 
-Chat Completions is used instead of the Responses API because the tool-call
-shape (`tool_calls` + `role=tool` results) is the one most engineers already
-know, and it maps cleanly onto the same agent loop as Anthropic.
+Chat Completions rejects function tools when the model defaults to a non-none
+`reasoning_effort`. The Responses API is the supported path for tool calling
+with reasoning models: function tools, `function_call` /
+`function_call_output` items, and replayed reasoning items across turns.
+
+Requests use `store=False` and pass prior `output` items (including encrypted
+reasoning) back in `input`, so the adapter stays stateless across concurrent
+cases. The agent loop stays provider-neutral by copying opaque
+`provider_state` on assistant messages.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, cast
 
 from evalgate.models import (
+    ChatMessage,
     GenerateRequest,
     GenerateResult,
+    JSONObject,
     ProviderName,
     StopReason,
     ToolCallRequest,
@@ -21,10 +29,10 @@ from evalgate.models import (
 from evalgate.providers.base import ProviderError
 
 _STOP_REASONS: dict[str, StopReason] = {
-    "stop": "stop",
-    "tool_calls": "tool_use",
-    "function_call": "tool_use",
-    "length": "length",
+    "completed": "stop",
+    "incomplete": "length",
+    "failed": "other",
+    "cancelled": "other",
 }
 
 
@@ -45,88 +53,128 @@ class OpenAIProvider:
     async def generate(self, request: GenerateRequest) -> GenerateResult:
         kwargs: dict[str, Any] = {
             "model": request.model,
-            "messages": _to_openai_messages(request),
-            "max_completion_tokens": request.max_tokens,
+            "input": _to_responses_input(request.messages),
+            "max_output_tokens": request.max_tokens,
+            # Stateless across turns: replay output items (incl. encrypted
+            # reasoning) from provider_state instead of storing responses.
+            "store": False,
         }
+        if request.system:
+            kwargs["instructions"] = request.system
         if request.tools:
             kwargs["tools"] = [
                 {
                     "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.input_schema,
-                    },
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_schema,
+                    # MCP schemas are often not strict-mode compatible.
+                    "strict": False,
                 }
                 for tool in request.tools
             ]
-        response = await self._client.chat.completions.create(**kwargs)
-        return _from_openai_response(response)
+        response = await self._client.responses.create(**kwargs)
+        return _from_responses_result(response)
 
 
-def _to_openai_messages(request: GenerateRequest) -> list[dict[str, Any]]:
-    messages: list[dict[str, Any]] = []
-    if request.system:
-        messages.append({"role": "system", "content": request.system})
-    for message in request.messages:
-        if message.role == "tool":
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": message.tool_call_id,
-                    "content": message.content,
-                }
-            )
-        elif message.role == "assistant" and message.tool_calls:
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": message.content or None,
-                    "tool_calls": [
+def _to_responses_input(messages: tuple[ChatMessage, ...]) -> list[dict[str, Any]]:
+    """Build a Responses `input` list from the neutral chat history.
+
+    Assistant turns that carry `provider_state` replay the previous response's
+    output items (reasoning, function_call, messages). Tool turns become
+    `function_call_output` items keyed by `call_id`.
+    """
+    items: list[dict[str, Any]] = []
+    for message in messages:
+        if message.role == "user":
+            items.append({"role": "user", "content": message.content})
+            continue
+        if message.role == "assistant":
+            state = message.provider_state
+            if isinstance(state, list):
+                items.extend(cast(list[dict[str, Any]], state))
+            elif message.tool_calls:
+                for call in message.tool_calls:
+                    items.append(
                         {
-                            "id": call.id,
-                            "type": "function",
-                            "function": {
-                                "name": call.name,
-                                "arguments": json.dumps(call.arguments),
-                            },
+                            "type": "function_call",
+                            "call_id": call.id,
+                            "name": call.name,
+                            "arguments": json.dumps(call.arguments),
                         }
-                        for call in message.tool_calls
-                    ],
+                    )
+            elif message.content:
+                items.append({"role": "assistant", "content": message.content})
+            continue
+        if message.role == "tool":
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": message.tool_call_id or "",
+                    "output": message.content,
                 }
             )
-        else:
-            messages.append({"role": message.role, "content": message.content})
-    return messages
+    return items
 
 
-def _from_openai_response(response: Any) -> GenerateResult:
-    choice = response.choices[0]
-    message = choice.message
+def _from_responses_result(response: Any) -> GenerateResult:
+    text_parts: list[str] = []
     tool_calls: list[ToolCallRequest] = []
-    for call in message.tool_calls or []:
-        raw_args = call.function.arguments or "{}"
-        try:
-            arguments = json.loads(raw_args)
-        except json.JSONDecodeError:
-            arguments = {"_raw": raw_args}
-        if not isinstance(arguments, dict):
-            arguments = {"_raw": arguments}
-        tool_calls.append(ToolCallRequest(id=call.id, name=call.function.name, arguments=arguments))
-    usage = response.usage
-    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+    for item in response.output or []:
+        item_type = getattr(item, "type", None)
+        if item_type == "message":
+            for part in getattr(item, "content", []) or []:
+                if getattr(part, "type", None) == "output_text":
+                    text_parts.append(str(getattr(part, "text", "") or ""))
+        elif item_type == "function_call":
+            raw_args = getattr(item, "arguments", None) or "{}"
+            try:
+                parsed = json.loads(raw_args)
+            except json.JSONDecodeError:
+                parsed = {"_raw": raw_args}
+            arguments: JSONObject = parsed if isinstance(parsed, dict) else {"_raw": parsed}
+            tool_calls.append(
+                ToolCallRequest(
+                    id=str(getattr(item, "call_id", "") or getattr(item, "id", "")),
+                    name=str(getattr(item, "name", "")),
+                    arguments=arguments,
+                )
+            )
+
+    usage = getattr(response, "usage", None)
+    input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+    output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
     cached = 0
-    details = getattr(usage, "prompt_tokens_details", None)
+    details = getattr(usage, "input_tokens_details", None)
     if details is not None:
         cached = int(getattr(details, "cached_tokens", 0) or 0)
-    # prompt_tokens includes cached tokens; pricing bills the two buckets apart.
-    uncached = max(0, prompt_tokens - cached)
+    # input_tokens includes cached tokens; pricing bills the buckets apart.
+    uncached = max(0, input_tokens - cached)
+
+    status = str(getattr(response, "status", "") or "completed")
+    stop_reason = _STOP_REASONS.get(status, "other")
+    if tool_calls and stop_reason == "stop":
+        stop_reason = "tool_use"
+
     return GenerateResult(
-        text=message.content or "",
+        text="".join(text_parts) or str(getattr(response, "output_text", "") or ""),
         tool_calls=tuple(tool_calls),
         input_tokens=uncached,
-        output_tokens=completion_tokens,
+        output_tokens=output_tokens,
         cache_read_tokens=cached,
-        stop_reason=_STOP_REASONS.get(choice.finish_reason, "other"),
+        stop_reason=stop_reason,
+        provider_state=_dump_output_items(response.output or []),
     )
+
+
+def _dump_output_items(output: list[Any]) -> list[dict[str, Any]]:
+    """Serialize response output items so the next turn can replay them."""
+    dumped: list[dict[str, Any]] = []
+    for item in output:
+        if hasattr(item, "model_dump"):
+            dumped.append(item.model_dump(mode="json", exclude_none=True))
+        elif isinstance(item, dict):
+            dumped.append(item)
+        else:
+            dumped.append({"type": getattr(item, "type", "unknown")})
+    return dumped
