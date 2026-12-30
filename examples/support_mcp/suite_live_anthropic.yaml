@@ -1,0 +1,66 @@
+name: support-desk-agent-live
+description: Same Support Desk agent cases against Anthropic.
+
+target:
+  type: agent
+  provider: anthropic
+  model: claude-sonnet-5-6
+  max_turns: 5
+  system_prompt: |
+    You are a concise support agent. Always look up the order before
+    answering refund questions, and create a ticket when a refund is eligible.
+  mcp:
+    transport: stdio
+    command: ["python", "server.py"]
+
+gates:
+  min_pass_rate: 0.90
+  max_pass_rate_drop: 0.05
+  max_cost_increase_pct: 20.0
+  max_p95_latency_increase_pct: 50.0
+
+cases:
+  - id: eligible-refund-creates-ticket
+    input: Order ORD-1042 arrived damaged 3 days ago. Can I get a refund?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-1042" }
+          - name: create_ticket
+            args_subset: { order_id: "ORD-1042", category: "refund" }
+        ordered: true
+        max_calls: 4
+      - type: llm_judge
+        provider: anthropic
+        model: claude-haiku-5-5
+        rubric: |
+          The response confirms order ORD-1042 is eligible for a refund under
+          the 14-day damaged-goods policy and gives the created ticket ID.
+        pass_threshold: 0.8
+      - type: latency
+        max_ms: 30000
+      - type: cost
+        max_usd: 0.05
+
+  - id: unknown-order-no-ticket
+    input: What is the status of order ORD-9999?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-9999" }
+        forbidden_tools: [create_ticket]
+      - type: regex
+        pattern: "(?i)(not found|couldn't find|no order|unable to find)"
+
+  - id: late-damage-not-eligible
+    input: Order ORD-3001 arrived damaged 20 days ago. Can I get a refund?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-3001" }
+        forbidden_tools: [create_ticket]
+      - type: regex
+        pattern: "(?i)(not eligible|outside|cannot|can't|unable|window)"

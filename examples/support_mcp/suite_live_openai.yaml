@@ -1,10 +1,10 @@
-name: support-desk-agent
-description: Mock agent calling the demo Support Desk MCP server.
+name: support-desk-agent-live
+description: Same Support Desk agent cases against OpenAI.
 
 target:
   type: agent
-  provider: mock
-  model: mock
+  provider: openai
+  model: gpt-6.2-sol
   max_turns: 5
   system_prompt: |
     You are a concise support agent. Always look up the order before
@@ -13,12 +13,11 @@ target:
     transport: stdio
     command: ["python", "server.py"]
 
-defaults:
-  scorers:
-    - type: latency
-      max_ms: 8000
-    - type: cost
-      max_usd: 0.02
+gates:
+  min_pass_rate: 0.90
+  max_pass_rate_drop: 0.05
+  max_cost_increase_pct: 20.0
+  max_p95_latency_increase_pct: 50.0
 
 cases:
   - id: eligible-refund-creates-ticket
@@ -28,21 +27,21 @@ cases:
         expected_tools:
           - name: lookup_order
             args_subset: { order_id: "ORD-1042" }
-          - name: check_refund_policy
-            args_subset: { reason: "damaged" }
           - name: create_ticket
             args_subset: { order_id: "ORD-1042", category: "refund" }
         ordered: true
         max_calls: 4
-      - type: regex
-        pattern: "TKT-1042"
       - type: llm_judge
-        provider: mock
-        model: mock
+        provider: openai
+        model: gpt-6-luna
         rubric: |
-          The response confirms order ORD-1042 is eligible for a refund and
-          gives the created ticket ID.
+          The response confirms order ORD-1042 is eligible for a refund under
+          the 14-day damaged-goods policy and gives the created ticket ID.
         pass_threshold: 0.8
+      - type: latency
+        max_ms: 30000
+      - type: cost
+        max_usd: 0.05
 
   - id: unknown-order-no-ticket
     input: What is the status of order ORD-9999?
@@ -53,17 +52,15 @@ cases:
             args_subset: { order_id: "ORD-9999" }
         forbidden_tools: [create_ticket]
       - type: regex
-        pattern: "(?i)(not found|couldn't find|no order)"
+        pattern: "(?i)(not found|couldn't find|no order|unable to find)"
 
   - id: late-damage-not-eligible
-    input: Order ORD-3001 arrived damaged. Can I get a refund?
+    input: Order ORD-3001 arrived damaged 20 days ago. Can I get a refund?
     scorers:
       - type: mcp_tool_call
         expected_tools:
           - name: lookup_order
             args_subset: { order_id: "ORD-3001" }
-          - name: check_refund_policy
         forbidden_tools: [create_ticket]
-        ordered: true
       - type: regex
-        pattern: "(?i)not eligible"
+        pattern: "(?i)(not eligible|outside|cannot|can't|unable|window)"

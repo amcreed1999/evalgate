@@ -1,0 +1,55 @@
+# Dogfoods evalgate on the Support Desk demo. The default path uses the mock
+# provider, so a pull request can be gated without API keys. To run a live
+# model instead, point the suite at suite_live_anthropic.yaml and pass
+# ANTHROPIC_API_KEY from repository secrets.
+name: Eval Gate
+
+on:
+  pull_request:
+    paths:
+      - "examples/support_mcp/**"
+      - "src/evalgate/**"
+      - "evals/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run evalgate against committed baseline
+        id: eval
+        continue-on-error: true
+        run: |
+          uv run evalgate run examples/support_mcp/suite_mcp.yaml \
+            --baseline examples/support_mcp/baselines/mcp.json
+          uv run evalgate run examples/support_mcp/suite.yaml \
+            --baseline examples/support_mcp/baselines/main.json \
+            --markdown-out eval-summary.md \
+            --html-out eval-report.html
+
+      - name: Publish job summary
+        if: always()
+        run: cat eval-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: eval-report.html
+
+      - name: Enforce gate
+        if: steps.eval.outcome == 'failure'
+        run: exit 1

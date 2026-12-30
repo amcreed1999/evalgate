@@ -34,7 +34,7 @@ async def test_direct_mcp_suite_passes() -> None:
 
 @pytest.mark.asyncio
 async def test_mock_agent_suite_passes() -> None:
-    suite = load_suite(SUITE_DIR / "suite_agent.yaml")
+    suite = load_suite(SUITE_DIR / "suite.yaml")
     result = await run_suite(suite, concurrency=2)
     failed = [
         (case.case_id, [score.reason for score in case.scores if not score.passed])

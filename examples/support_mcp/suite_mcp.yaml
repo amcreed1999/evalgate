@@ -12,6 +12,12 @@ defaults:
     - type: latency
       max_ms: 5000
 
+gates:
+  min_pass_rate: 1.0
+  max_pass_rate_drop: 0.0
+  max_cost_increase_pct: 20.0
+  max_p95_latency_increase_pct: 400.0
+
 cases:
   - id: lookup-known-order
     tool: lookup_order
