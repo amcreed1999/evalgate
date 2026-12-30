@@ -1,0 +1,62 @@
+[project]
+name = "evalgate"
+version = "0.1.0"
+description = "Lightweight CI regression gating for MCP servers, tool-using agents, and LLM prompts."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "Adam Creed" }]
+dependencies = [
+    "anthropic>=2.25",
+    "jsonschema>=4.26",
+    "pydantic>=2.14",
+    "pyyaml>=6.0",
+    "rich>=15.0",
+    "typer>=0.31",
+]
+
+[project.scripts]
+evalgate = "evalgate.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/amcreed1999/evalgate"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17",
+    "types-jsonschema>=4.26",
+    "types-PyYAML>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evalgate"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/evalgate" = "evalgate"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["evalgate"]
+mypy_path = "src"
