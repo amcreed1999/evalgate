@@ -7,6 +7,13 @@ target:
   model: mock
   system_prompt: You are a concise support assistant.
 
+defaults:
+  scorers:
+    - type: latency
+      max_ms: 2000
+    - type: cost
+      max_usd: 0.01
+
 cases:
   - id: greeting
     input: Say hello to a support customer.

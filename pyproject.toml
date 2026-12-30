@@ -9,6 +9,7 @@ authors = [{ name = "Adam Creed" }]
 dependencies = [
     "anthropic>=2.25",
     "jsonschema>=4.26",
+    "openai>=3.76",
     "pydantic>=2.14",
     "pyyaml>=6.0",
     "rich>=15.0",

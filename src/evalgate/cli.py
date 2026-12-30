@@ -30,11 +30,13 @@ def _root() -> None:
 @app.command("run")
 def run_command(
     suite_path: Annotated[Path, typer.Argument(help="YAML suite file")],
+    concurrency: Annotated[int, typer.Option(help="Max cases in flight")] = 4,
+    repeat: Annotated[int, typer.Option(help="Re-run each case N times")] = 1,
 ) -> None:
     """Run a suite and print a terminal report."""
     try:
         suite = load_suite(suite_path)
-        result = asyncio.run(run_suite(suite))
+        result = asyncio.run(run_suite(suite, concurrency=concurrency, repeat=repeat))
     except (ConfigError, ProviderError) as exc:
         console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(2) from exc
@@ -43,5 +45,5 @@ def run_command(
         raise typer.Exit(2) from exc
 
     render_terminal(result, Console())
-    # M1 has no baseline yet: any failed case fails the run.
-    raise typer.Exit(0 if result.pass_rate == 1.0 else 1)
+    min_pass = suite.gates.min_pass_rate
+    raise typer.Exit(0 if result.pass_rate >= min_pass else 1)

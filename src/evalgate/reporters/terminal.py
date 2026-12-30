@@ -24,14 +24,14 @@ def render_terminal(result: RunResult, console: Console | None = None) -> None:
             case.case_id,
             mark,
             f"{case.trace.latency_ms:.0f} ms",
-            f"${case.trace.cost_usd:.4f}",
+            f"${case.trace.cost_usd:.6f}",
             notes,
         )
 
     console.print(table)
     console.print(
         f"pass rate {result.pass_rate:.0%}   "
-        f"cost ${result.total_cost_usd:.4f}   "
+        f"cost ${result.total_cost_usd:.6f}   "
         f"p50 {result.p50_latency_ms:.0f} ms   "
         f"p95 {result.p95_latency_ms:.0f} ms"
     )

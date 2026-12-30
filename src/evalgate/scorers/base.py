@@ -32,4 +32,8 @@ def build_scorer(config: ScorerConfig, suite: SuiteConfig) -> Scorer:
         from evalgate.scorers.schema import JsonSchemaScorer
 
         return JsonSchemaScorer(config, suite.suite_dir)  # type: ignore[arg-type]
+    if kind in {"latency", "cost"}:
+        from evalgate.scorers.budgets import BudgetScorer
+
+        return BudgetScorer(config)  # type: ignore[arg-type]
     raise ValueError(f"unknown scorer type {kind!r}")

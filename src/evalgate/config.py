@@ -46,6 +46,16 @@ class RegexScorerConfig(BaseModel):
     pattern: str
 
 
+class LatencyScorerConfig(BaseModel):
+    type: Literal["latency"]
+    max_ms: float
+
+
+class CostScorerConfig(BaseModel):
+    type: Literal["cost"]
+    max_usd: float
+
+
 class JsonSchemaScorerConfig(BaseModel):
     type: Literal["json_schema"]
     # Inline schema, or a path relative to the suite file.
@@ -64,7 +74,12 @@ class JsonSchemaScorerConfig(BaseModel):
 
 
 ScorerConfig = Annotated[
-    ExactScorerConfig | ContainsScorerConfig | RegexScorerConfig | JsonSchemaScorerConfig,
+    ExactScorerConfig
+    | ContainsScorerConfig
+    | RegexScorerConfig
+    | JsonSchemaScorerConfig
+    | LatencyScorerConfig
+    | CostScorerConfig,
     Field(discriminator="type"),
 ]
 

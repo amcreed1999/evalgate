@@ -36,5 +36,31 @@ def build_provider(name: str) -> Provider:
 
         return AnthropicProvider()
     if name == "openai":
-        raise ProviderError("OpenAI provider lands in M2; use mock or anthropic")
+        from evalgate.providers.openai import OpenAIProvider
+
+        return OpenAIProvider()
     raise ProviderError(f"unknown provider {name!r}")
+
+
+_RETRYABLE_NAMES = {
+    "RateLimitError",
+    "APITimeoutError",
+    "APIConnectionError",
+    "InternalServerError",
+    "APIStatusError",
+}
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+def is_retryable(exc: BaseException) -> bool:
+    """True for transient provider failures that are worth another attempt.
+
+    We match on status code and class name so tests can raise a simple stub
+    without importing either SDK's exception hierarchy.
+    """
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(exc, "status", None)
+    if isinstance(status, int) and status in _RETRYABLE_STATUS:
+        return True
+    return type(exc).__name__ in _RETRYABLE_NAMES
