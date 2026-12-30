@@ -142,3 +142,26 @@ class RunResult:
     p50_latency_ms: float
     p95_latency_ms: float
     repeat: int = 1
+    gates: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class CaseFlip:
+    case_id: str
+    status: str  # regression | improvement | new | removed | unchanged
+    baseline_passed: bool | None
+    current_passed: bool | None
+
+
+@dataclass
+class DiffResult:
+    """Baseline comparison. `passed` is the CI gate verdict."""
+
+    passed: bool
+    reasons: list[str]
+    pass_rate_delta: float
+    cost_delta_pct: float
+    p95_latency_delta_pct: float
+    flips: list[CaseFlip]
+    baseline_pass_rate: float
+    current_pass_rate: float

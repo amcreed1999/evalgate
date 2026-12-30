@@ -293,6 +293,7 @@ def summarise(
         p50_latency_ms=percentile(latencies, 50),
         p95_latency_ms=percentile(latencies, 95),
         repeat=repeat,
+        gates=suite.gates.model_dump(),
     )
 
 

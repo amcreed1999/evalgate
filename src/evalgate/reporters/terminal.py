@@ -5,10 +5,12 @@ from __future__ import annotations
 from rich.console import Console
 from rich.table import Table
 
-from evalgate.models import RunResult
+from evalgate.models import DiffResult, RunResult
 
 
-def render_terminal(result: RunResult, console: Console | None = None) -> None:
+def render_terminal(
+    result: RunResult, console: Console | None = None, diff: DiffResult | None = None
+) -> None:
     console = console or Console()
     table = Table(title=f"{result.suite_name}  ({result.target_type}/{result.provider})")
     table.add_column("Case")
@@ -32,6 +34,21 @@ def render_terminal(result: RunResult, console: Console | None = None) -> None:
     console.print(
         f"pass rate {result.pass_rate:.0%}   "
         f"cost ${result.total_cost_usd:.6f}   "
+        f"judge ${result.total_judge_cost_usd:.6f}   "
         f"p50 {result.p50_latency_ms:.0f} ms   "
         f"p95 {result.p95_latency_ms:.0f} ms"
     )
+    if diff is None:
+        return
+    colour = "green" if diff.passed else "red"
+    console.print(f"[{colour}]baseline {'PASS' if diff.passed else 'FAIL'}[/{colour}]")
+    console.print(
+        f"pass rate {diff.pass_rate_delta:+.1%}   "
+        f"cost {diff.cost_delta_pct:+.1f}%   "
+        f"p95 {diff.p95_latency_delta_pct:+.1f}%"
+    )
+    for flip in diff.flips:
+        if flip.status != "unchanged":
+            console.print(f"  {flip.case_id}: {flip.status}")
+    for reason in diff.reasons:
+        console.print(f"  {reason}")
