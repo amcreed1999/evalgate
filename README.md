@@ -28,7 +28,7 @@ Most eval tools are either Node.js-first, built for frontier safety benchmarks, 
 ## Quickstart (no API keys)
 
 ```bash
-git clone https://origin.cursor.com/git/amcreed99/evalgate.git
+git clone https://github.com/amcreed1999/evalgate.git
 cd evalgate
 uv sync
 make demo

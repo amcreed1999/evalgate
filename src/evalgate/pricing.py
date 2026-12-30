@@ -31,9 +31,10 @@ PRICES: dict[str, ModelPrice] = {
     "claude-sonnet-4-5": ModelPrice(3.00, 15.00, 0.30),
     "claude-haiku-4-5-20251001": ModelPrice(1.00, 5.00, 0.10),
     "claude-haiku-4-5": ModelPrice(1.00, 5.00, 0.10),
-    # OpenAI
+    # OpenAI (Standard short-context list rates)
     "gpt-6.2-sol": ModelPrice(2.00, 10.00, 0.10),
     "gpt-6-luna": ModelPrice(0.10, 0.50, 0.01),
+    # Deprecated on the OpenAI platform; list rates still published.
     "gpt-4o-mini": ModelPrice(0.15, 0.60, 0.075),
 }
 
