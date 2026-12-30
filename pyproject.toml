@@ -8,7 +8,9 @@ requires-python = ">=3.12"
 authors = [{ name = "Adam Creed" }]
 dependencies = [
     "anthropic>=2.25",
+    "fastmcp>=4.2",
     "jsonschema>=4.26",
+    "mcp>=2.4",
     "openai>=3.76",
     "pydantic>=2.14",
     "pyyaml>=6.0",

@@ -1,0 +1,62 @@
+name: support-desk-agent
+description: Mock agent calling the demo Support Desk MCP server.
+
+target:
+  type: agent
+  provider: mock
+  model: mock
+  max_turns: 5
+  system_prompt: |
+    You are a concise support agent. Always look up the order before
+    answering refund questions, and create a ticket when a refund is eligible.
+  mcp:
+    transport: stdio
+    command: ["python", "server.py"]
+
+defaults:
+  scorers:
+    - type: latency
+      max_ms: 8000
+    - type: cost
+      max_usd: 0.02
+
+cases:
+  - id: eligible-refund-creates-ticket
+    input: Order ORD-1042 arrived damaged 3 days ago. Can I get a refund?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-1042" }
+          - name: check_refund_policy
+            args_subset: { reason: "damaged" }
+          - name: create_ticket
+            args_subset: { order_id: "ORD-1042", category: "refund" }
+        ordered: true
+        max_calls: 4
+      - type: regex
+        pattern: "TKT-1042"
+
+  - id: unknown-order-no-ticket
+    input: What is the status of order ORD-9999?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-9999" }
+        forbidden_tools: [create_ticket]
+      - type: regex
+        pattern: "(?i)(not found|couldn't find|no order)"
+
+  - id: late-damage-not-eligible
+    input: Order ORD-3001 arrived damaged. Can I get a refund?
+    scorers:
+      - type: mcp_tool_call
+        expected_tools:
+          - name: lookup_order
+            args_subset: { order_id: "ORD-3001" }
+          - name: check_refund_policy
+        forbidden_tools: [create_ticket]
+        ordered: true
+      - type: regex
+        pattern: "(?i)not eligible"

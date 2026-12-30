@@ -36,4 +36,8 @@ def build_scorer(config: ScorerConfig, suite: SuiteConfig) -> Scorer:
         from evalgate.scorers.budgets import BudgetScorer
 
         return BudgetScorer(config)  # type: ignore[arg-type]
+    if kind == "mcp_tool_call":
+        from evalgate.scorers.mcp_tools import McpToolCallScorer
+
+        return McpToolCallScorer(config)  # type: ignore[arg-type]
     raise ValueError(f"unknown scorer type {kind!r}")

@@ -4,6 +4,9 @@ Cases are independent, so they run under an asyncio.Semaphore. The semaphore
 is the concurrency limit: without it a 200-case suite would open 200 HTTP
 calls at once and trip provider rate limits. `--repeat N` re-runs each case
 so a flaky prompt shows up as a pass rate below 1.0 instead of a lucky pass.
+
+MCP and agent suites open one server session for the whole run. Spawning a
+stdio server per case would dominate latency and hide the thing we measure.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
-from evalgate.config import CaseConfig, PromptTarget, SuiteConfig
+from evalgate.config import AgentTarget, CaseConfig, McpTarget, PromptTarget, SuiteConfig
 from evalgate.models import (
     CaseResult,
     ChatMessage,
@@ -22,6 +25,7 @@ from evalgate.models import (
     GenerateResult,
     RunResult,
     Score,
+    ToolSpec,
     Trace,
 )
 from evalgate.pricing import cost_usd
@@ -42,55 +46,74 @@ async def run_suite(
     sleep: Sleep = asyncio.sleep,
 ) -> RunResult:
     """Run every case (and optional repeats) and return aggregate metrics."""
-    if suite.target.type != "prompt":
-        raise ProviderError(f"target type {suite.target.type!r} is not supported yet")
     if concurrency < 1:
         raise ProviderError("concurrency must be >= 1")
     if repeat < 1:
         raise ProviderError("repeat must be >= 1")
 
-    target = suite.target
-    assert isinstance(target, PromptTarget)
-    active = provider or build_provider(target.provider)
-    semaphore = asyncio.Semaphore(concurrency)
     started = datetime.now(UTC).isoformat()
+    semaphore = asyncio.Semaphore(concurrency)
 
-    async def bound(case: CaseConfig, repeat_index: int) -> CaseResult:
-        async with semaphore:
-            return await run_case(
-                suite,
-                case,
-                active,
-                repeat_index=repeat_index,
-                max_retries=max_retries,
-                sleep=sleep,
+    if suite.target.type == "prompt":
+        target = suite.target
+        assert isinstance(target, PromptTarget)
+        active = provider or build_provider(target.provider)
+        results = await _gather_cases(
+            suite,
+            semaphore,
+            repeat,
+            lambda case, index: _run_prompt_case(suite, case, active, index, max_retries, sleep),
+        )
+        return summarise(suite, results, started, repeat=repeat)
+
+    from evalgate.providers.mcp_client import McpSession
+
+    mcp_config = suite.target.mcp
+    async with McpSession(mcp_config, suite.suite_dir) as session:
+        tools = await session.list_tools() if suite.target.type == "agent" else []
+        active_provider: Provider | None = None
+        if suite.target.type == "agent":
+            agent_target = suite.target
+            assert isinstance(agent_target, AgentTarget)
+            active_provider = provider or build_provider(agent_target.provider)
+
+        async def run_one(case: CaseConfig, index: int) -> CaseResult:
+            if suite.target.type == "mcp":
+                return await _run_mcp_case(suite, case, session, index)
+            assert active_provider is not None
+            return await _run_agent_case(
+                suite, case, active_provider, session, tools, index, max_retries, sleep
             )
 
-    tasks = [bound(case, index) for case in suite.cases for index in range(repeat)]
-    results = list(await asyncio.gather(*tasks))
-    # gather preserves task order, which is case order then repeat index.
+        results = await _gather_cases(suite, semaphore, repeat, run_one)
     return summarise(suite, results, started, repeat=repeat)
 
 
-async def run_case(
+async def _gather_cases(
+    suite: SuiteConfig,
+    semaphore: asyncio.Semaphore,
+    repeat: int,
+    run_one: Callable[[CaseConfig, int], Awaitable[CaseResult]],
+) -> list[CaseResult]:
+    async def bound(case: CaseConfig, repeat_index: int) -> CaseResult:
+        async with semaphore:
+            return await run_one(case, repeat_index)
+
+    tasks = [bound(case, index) for case in suite.cases for index in range(repeat)]
+    return list(await asyncio.gather(*tasks))
+
+
+async def _run_prompt_case(
     suite: SuiteConfig,
     case: CaseConfig,
     provider: Provider,
-    *,
-    repeat_index: int = 0,
-    max_retries: int = 3,
-    sleep: Sleep = asyncio.sleep,
+    repeat_index: int,
+    max_retries: int,
+    sleep: Sleep,
 ) -> CaseResult:
-    """Call the model (with retries), price the tokens, then score the trace."""
     target = suite.target
     assert isinstance(target, PromptTarget)
-    # Each concurrent mock case needs its own output slot. MockProvider is
-    # otherwise stateless; case_id selects the scripted reply.
-    case_provider: Provider = provider
-    if isinstance(provider, MockProvider):
-        case_provider = MockProvider(case_id=case.id)
-    set_mock_output(case.id, case.mock_output)
-
+    case_provider = _case_provider(provider, case)
     started = time.perf_counter()
     try:
         generated = await generate_with_retry(
@@ -98,33 +121,113 @@ async def run_case(
             GenerateRequest(
                 model=target.model,
                 system=target.system_prompt,
-                messages=[ChatMessage(role="user", content=case.input)],
+                messages=[ChatMessage(role="user", content=case.input or "")],
                 max_tokens=target.max_tokens,
             ),
             max_retries=max_retries,
             sleep=sleep,
         )
-        latency_ms = (time.perf_counter() - started) * 1000
-        trace = Trace(
-            output=generated.text,
-            input_tokens=generated.input_tokens,
-            output_tokens=generated.output_tokens,
-            cache_read_tokens=generated.cache_read_tokens,
-            latency_ms=latency_ms,
-            cost_usd=cost_usd(
-                target.model,
-                generated.input_tokens,
-                generated.output_tokens,
-                generated.cache_read_tokens,
-            ),
-        )
+        trace = _priced_trace(target.model, generated, (time.perf_counter() - started) * 1000)
     except Exception as exc:  # noqa: BLE001 — a case error is a failed case, not a crashed suite
-        trace = Trace(
-            output="",
-            latency_ms=(time.perf_counter() - started) * 1000,
-            error=str(exc),
-        )
+        trace = Trace(output="", latency_ms=(time.perf_counter() - started) * 1000, error=str(exc))
+    return await _finish_case(suite, case, trace, repeat_index)
 
+
+async def _run_mcp_case(
+    suite: SuiteConfig,
+    case: CaseConfig,
+    session: object,
+    repeat_index: int,
+) -> CaseResult:
+    from evalgate.providers.mcp_client import McpSession
+
+    assert isinstance(session, McpSession)
+    assert isinstance(suite.target, McpTarget)
+    started = time.perf_counter()
+    try:
+        call = await session.call_tool(case.tool or "", case.arguments)
+        trace = Trace(
+            output=call.output,
+            tool_calls=[call],
+            latency_ms=(time.perf_counter() - started) * 1000,
+            cost_usd=0.0,
+            error=None,
+        )
+    except Exception as exc:  # noqa: BLE001
+        trace = Trace(output="", latency_ms=(time.perf_counter() - started) * 1000, error=str(exc))
+    return await _finish_case(suite, case, trace, repeat_index)
+
+
+async def _run_agent_case(
+    suite: SuiteConfig,
+    case: CaseConfig,
+    provider: Provider,
+    session: object,
+    tools: list[ToolSpec],
+    repeat_index: int,
+    max_retries: int,
+    sleep: Sleep,
+) -> CaseResult:
+    from evalgate.providers.agent import run_agent
+    from evalgate.providers.mcp_client import McpSession
+
+    assert isinstance(session, McpSession)
+    target = suite.target
+    assert isinstance(target, AgentTarget)
+    case_provider = _case_provider(provider, case)
+    started = time.perf_counter()
+    try:
+        trace = await run_agent(
+            provider=case_provider,
+            session=session,
+            tools=tools,
+            model=target.model,
+            system=target.system_prompt,
+            user_input=case.input or "",
+            max_turns=target.max_turns,
+            max_tokens=target.max_tokens,
+            max_retries=max_retries,
+            sleep=sleep,
+        )
+        trace.latency_ms = (time.perf_counter() - started) * 1000
+        if trace.error is None:
+            trace.cost_usd = cost_usd(
+                target.model,
+                trace.input_tokens,
+                trace.output_tokens,
+                trace.cache_read_tokens,
+            )
+    except Exception as exc:  # noqa: BLE001
+        trace = Trace(output="", latency_ms=(time.perf_counter() - started) * 1000, error=str(exc))
+    return await _finish_case(suite, case, trace, repeat_index)
+
+
+def _case_provider(provider: Provider, case: CaseConfig) -> Provider:
+    set_mock_output(case.id, case.mock_output)
+    if isinstance(provider, MockProvider):
+        return MockProvider(case_id=case.id)
+    return provider
+
+
+def _priced_trace(model: str, generated: GenerateResult, latency_ms: float) -> Trace:
+    return Trace(
+        output=generated.text,
+        input_tokens=generated.input_tokens,
+        output_tokens=generated.output_tokens,
+        cache_read_tokens=generated.cache_read_tokens,
+        latency_ms=latency_ms,
+        cost_usd=cost_usd(
+            model,
+            generated.input_tokens,
+            generated.output_tokens,
+            generated.cache_read_tokens,
+        ),
+    )
+
+
+async def _finish_case(
+    suite: SuiteConfig, case: CaseConfig, trace: Trace, repeat_index: int
+) -> CaseResult:
     scores = await score_trace(suite, case, trace)
     passed = bool(scores) and all(score.passed for score in scores)
     return CaseResult(
@@ -206,3 +309,16 @@ def percentile(values: list[float], pct: float) -> float:
     # wrong sample for an odd-length list.
     rank = max(1, min(len(ordered), math.ceil(pct / 100 * len(ordered))))
     return ordered[rank - 1]
+
+
+# Kept so older tests that imported run_case still have a prompt-only entry point.
+async def run_case(
+    suite: SuiteConfig,
+    case: CaseConfig,
+    provider: Provider,
+    *,
+    repeat_index: int = 0,
+    max_retries: int = 3,
+    sleep: Sleep = asyncio.sleep,
+) -> CaseResult:
+    return await _run_prompt_case(suite, case, provider, repeat_index, max_retries, sleep)
