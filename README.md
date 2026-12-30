@@ -42,11 +42,14 @@ To watch the gate fail on a seeded regression:
 make demo-regression
 ```
 
-To run the same agent cases against a live model:
+To run the same agent cases against a live model, set one or both provider keys.
+`make demo-live` runs the Anthropic suite, then the OpenAI suite, for whichever
+keys are present. If both run and one fails, the other still runs, and the
+command exits non-zero if either failed.
 
 ```bash
 export ANTHROPIC_API_KEY="your-key"
-# or: export OPENAI_API_KEY="your-key"
+export OPENAI_API_KEY="your-key"   # optional; omit either key to skip that suite
 make demo-live
 ```
 

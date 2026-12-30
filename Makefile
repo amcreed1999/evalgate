@@ -26,15 +26,25 @@ demo-regression:
 		--markdown-out .evalgate/demo-regression.md \
 		--html-out .evalgate/demo-regression.html
 
+# Live agent suites. Runs Anthropic then OpenAI when both keys are set; if both
+# run, continues after a failure and exits non-zero when either suite failed.
 demo-live:
-	@if [ -n "$$ANTHROPIC_API_KEY" ]; then \
-		uv run evalgate run examples/support_mcp/suite_live_anthropic.yaml; \
-	elif [ -n "$$OPENAI_API_KEY" ]; then \
-		uv run evalgate run examples/support_mcp/suite_live_openai.yaml; \
-	else \
+	@status=0; \
+	ran=0; \
+	if [ -n "$$ANTHROPIC_API_KEY" ]; then \
+		ran=1; \
+		uv run evalgate run examples/support_mcp/suite_live_anthropic.yaml || status=$$?; \
+	fi; \
+	if [ -n "$$OPENAI_API_KEY" ]; then \
+		ran=1; \
+		uv run evalgate run examples/support_mcp/suite_live_openai.yaml || status=$$?; \
+	fi; \
+	if [ "$$ran" -eq 0 ]; then \
 		echo "Set ANTHROPIC_API_KEY or OPENAI_API_KEY"; \
 		exit 2; \
-	fi
+	fi; \
+	exit $$status
+
 
 baselines:
 	uv run evalgate run examples/support_mcp/suite_mcp.yaml

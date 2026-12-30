@@ -39,6 +39,24 @@ async def test_regex() -> None:
 
 
 @pytest.mark.asyncio
+async def test_live_refusal_regex_matches_isnt_eligible() -> None:
+    # Exact Anthropic reply that failed the old late-damage regex in demo-live.
+    reply = (
+        "No, ORD-3001 (keyboard) isn't eligible for a refund. Damaged items must "
+        "be within **14 days** of delivery, and yours was delivered **20 days ago**..."
+    )
+    pattern = (
+        r"(?i)(not eligible|isn'?t eligible|ineligible|not able|doesn'?t qualify|"
+        r"does not qualify|no longer eligible|outside|past the window|beyond|"
+        r"cannot|can'?t|unable|window)"
+    )
+    score = await TextScorer(RegexScorerConfig(type="regex", pattern=pattern)).score(
+        CASE, Trace(output=reply)
+    )
+    assert score.passed
+
+
+@pytest.mark.asyncio
 async def test_json_schema_from_prose() -> None:
     trace = Trace(output='Sure: {"status": "ok", "service": "support-desk"}')
     scorer = JsonSchemaScorer(

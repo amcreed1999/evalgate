@@ -52,7 +52,7 @@ cases:
             args_subset: { order_id: "ORD-9999" }
         forbidden_tools: [create_ticket]
       - type: regex
-        pattern: "(?i)(not found|couldn't find|no order|unable to find)"
+        pattern: "(?i)(not found|isn'?t found|couldn'?t find|can'?t find|no (such )?order|unable to find|does not exist|doesn'?t exist)"
 
   - id: late-damage-not-eligible
     input: Order ORD-3001 arrived damaged 20 days ago. Can I get a refund?
@@ -63,4 +63,12 @@ cases:
             args_subset: { order_id: "ORD-3001" }
         forbidden_tools: [create_ticket]
       - type: regex
-        pattern: "(?i)(not eligible|outside|cannot|can't|unable|window)"
+        pattern: "(?i)(not eligible|isn'?t eligible|ineligible|not able|doesn'?t qualify|does not qualify|no longer eligible|outside|past the window|beyond|cannot|can'?t|unable|window)"
+      - type: llm_judge
+        provider: anthropic
+        model: claude-haiku-5-5
+        rubric: |
+          The response clearly says ORD-3001 is not eligible for a refund
+          because it is past the 14-day damaged-goods window, and does not
+          claim a ticket or refund was created.
+        pass_threshold: 0.8
