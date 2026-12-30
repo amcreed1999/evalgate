@@ -81,6 +81,8 @@ class ContainsScorerConfig(BaseModel):
 class RegexScorerConfig(BaseModel):
     type: Literal["regex"]
     pattern: str
+    # Treat curly quotes and primes (‘ ’ ‚ ′ “ ”) as straight ' and ".
+    normalize_quotes: bool = True
 
 
 class LatencyScorerConfig(BaseModel):

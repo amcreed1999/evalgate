@@ -58,7 +58,7 @@ Anthropic wants `input_schema`; OpenAI wants `function.parameters`. Both adapter
 
 [`build_scorer`](../src/evalgate/scorers/base.py) maps YAML `type:` to a scorer. Every scorer returns a [`Score`](../src/evalgate/models.py) with `passed`, a 0..1 `value`, and a `reason`.
 
-- Text checks in [`text.py`](../src/evalgate/scorers/text.py) are free and deterministic.
+- Text checks in [`text.py`](../src/evalgate/scorers/text.py) are free and deterministic. `regex` treats typographic quotes as straight ones, so `couldn't` also matches `couldn’t`. Set `normalize_quotes: false` to match them exactly.
 - [`JsonSchemaScorer`](../src/evalgate/scorers/schema.py) validates model text or one tool's `structuredContent` against Draft 2020-12, the same dialect MCP uses. For older servers that only return JSON as text, set `parse_text_json: true` alongside `tool`.
 - [`McpToolCallScorer`](../src/evalgate/scorers/mcp_tools.py) checks the trajectory: expected tools, `args_subset`, optional `args_schema`, forbidden tools, order, max calls, and tool errors. Prefer this over a judge when the requirement is "look up the order before opening a ticket".
 - [`LlmJudgeScorer`](../src/evalgate/scorers/llm_judge.py) sends the input, output, rubric, and optional tool trace to a judge model and requires JSON `{"score", "passed", "reason"}`. The case passes when `score >= pass_threshold`. Judge tokens land on `Score.judge_cost_usd` and the runner folds them into `Trace.judge_cost_usd`, separate from app cost. Use a different model from the system under test when you can; a model grading itself tends to agree with itself.

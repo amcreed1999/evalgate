@@ -144,7 +144,7 @@ Exit codes: `0` pass, `1` gate or regression failure, `2` config or runtime erro
 - `agent` — multi-step tool-calling loop pairing an LLM provider with an MCP server
 
 **Scorers**
-- `exact`, `contains`, `regex` — deterministic text checks
+- `exact`, `contains`, `regex` — deterministic text checks. `regex` treats typographic quotes (‘ ’ ‚ ′ “ ”) as straight quotes unless `normalize_quotes: false` is set.
 - `json_schema` — JSON Schema validation on model or tool output
 - `mcp_tool_call` — expected tools, forbidden tools, argument subsets, call order, and max calls
 - `llm_judge` — rubric grading with structured JSON and separate judge-cost tracking

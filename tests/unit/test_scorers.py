@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from evalgate.config import (
@@ -6,6 +8,7 @@ from evalgate.config import (
     ExactScorerConfig,
     JsonSchemaScorerConfig,
     RegexScorerConfig,
+    load_suite,
 )
 from evalgate.models import Trace
 from evalgate.scorers.schema import JsonSchemaScorer
@@ -54,6 +57,31 @@ async def test_live_refusal_regex_matches_isnt_eligible() -> None:
         CASE, Trace(output=reply)
     )
     assert score.passed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+async def test_live_unknown_order_regex_matches_curly_apostrophe(provider: str) -> None:
+    root = Path(__file__).resolve().parents[2]
+    suite = load_suite(root / f"examples/support_mcp/suite_live_{provider}.yaml")
+    case = next(case for case in suite.cases if case.id == "unknown-order-no-ticket")
+    config = next(s for s in case.scorers if isinstance(s, RegexScorerConfig))
+    reply = "I couldn\u2019t find order **ORD-9999**. Please double-check..."
+    score = await TextScorer(config).score(case, Trace(output=reply))
+    assert score.passed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("output", "pattern"),
+    [("a‘b", "a'b"), ("a’b", "a'b"), ("a‚b", "a'b"), ("a′b", "a'b"), ("“hi”", '"hi"')],
+)
+async def test_regex_normalizes_quotes_unless_disabled(output: str, pattern: str) -> None:
+    trace = Trace(output=output)
+    default = RegexScorerConfig(type="regex", pattern=pattern)
+    exact = RegexScorerConfig(type="regex", pattern=pattern, normalize_quotes=False)
+    assert (await TextScorer(default).score(CASE, trace)).passed
+    assert not (await TextScorer(exact).score(CASE, trace)).passed
 
 
 @pytest.mark.asyncio

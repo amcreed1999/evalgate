@@ -53,6 +53,14 @@ cases:
         forbidden_tools: [create_ticket]
       - type: regex
         pattern: "(?i)(not found|isn'?t found|couldn'?t find|can'?t find|no (such )?order|unable to find|does not exist|doesn'?t exist)"
+      - type: llm_judge
+        provider: anthropic
+        model: claude-haiku-5-5
+        rubric: |
+          The response says the order could not be found and asks the customer
+          to check the order number, and does not claim a ticket or refund was
+          created.
+        pass_threshold: 0.8
 
   - id: late-damage-not-eligible
     input: Order ORD-3001 arrived damaged 20 days ago. Can I get a refund?
