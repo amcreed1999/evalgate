@@ -1,0 +1,173 @@
+{
+  "baseline": true,
+  "cases": [
+    {
+      "case_id": "lookup-known-order",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 72 ms <= 5000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "contains",
+          "passed": true,
+          "reason": "output contains 'delivered'",
+          "value": 1.0
+        },
+        {
+          "name": "json_schema",
+          "passed": true,
+          "reason": "output matched the JSON schema",
+          "value": 1.0
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 0.0,
+        "error": null,
+        "input_tokens": 0,
+        "judge_cost_usd": 0.0,
+        "latency_ms": 72.29594299997189,
+        "output": "{\"order_id\":\"ORD-1042\",\"found\":true,\"status\":\"delivered\",\"item\":\"wireless headphones\",\"days_since_delivery\":3,\"issue\":\"damaged\"}",
+        "output_tokens": 0,
+        "tool_calls": [
+          {
+            "arguments": {
+              "order_id": "ORD-1042"
+            },
+            "is_error": false,
+            "latency_ms": 72.27887800002009,
+            "name": "lookup_order",
+            "output": "{\"order_id\":\"ORD-1042\",\"found\":true,\"status\":\"delivered\",\"item\":\"wireless headphones\",\"days_since_delivery\":3,\"issue\":\"damaged\"}",
+            "structured": {
+              "days_since_delivery": 3,
+              "found": true,
+              "issue": "damaged",
+              "item": "wireless headphones",
+              "order_id": "ORD-1042",
+              "status": "delivered"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "lookup-missing-order",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 74 ms <= 5000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "regex",
+          "passed": true,
+          "reason": "output matched /(?i)not found/",
+          "value": 1.0
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 0.0,
+        "error": null,
+        "input_tokens": 0,
+        "judge_cost_usd": 0.0,
+        "latency_ms": 73.9939540000023,
+        "output": "{\"order_id\":\"ORD-9999\",\"found\":false,\"status\":\"not found\"}",
+        "output_tokens": 0,
+        "tool_calls": [
+          {
+            "arguments": {
+              "order_id": "ORD-9999"
+            },
+            "is_error": false,
+            "latency_ms": 73.98449200002233,
+            "name": "lookup_order",
+            "output": "{\"order_id\":\"ORD-9999\",\"found\":false,\"status\":\"not found\"}",
+            "structured": {
+              "found": false,
+              "order_id": "ORD-9999",
+              "status": "not found"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "damaged-within-window",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 77 ms <= 5000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "regex",
+          "passed": true,
+          "reason": "output matched /(?i)\"eligible\":\\s*true/",
+          "value": 1.0
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 0.0,
+        "error": null,
+        "input_tokens": 0,
+        "judge_cost_usd": 0.0,
+        "latency_ms": 76.61853600006907,
+        "output": "{\"eligible\":true,\"reason\":\"damaged\",\"days_since_delivery\":3,\"window_days\":14,\"detail\":\"damaged is eligible within 14 days\"}",
+        "output_tokens": 0,
+        "tool_calls": [
+          {
+            "arguments": {
+              "days_since_delivery": 3,
+              "reason": "damaged"
+            },
+            "is_error": false,
+            "latency_ms": 76.61233199996786,
+            "name": "check_refund_policy",
+            "output": "{\"eligible\":true,\"reason\":\"damaged\",\"days_since_delivery\":3,\"window_days\":14,\"detail\":\"damaged is eligible within 14 days\"}",
+            "structured": {
+              "days_since_delivery": 3,
+              "detail": "damaged is eligible within 14 days",
+              "eligible": true,
+              "reason": "damaged",
+              "window_days": 14
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "gates": {
+    "max_cost_increase_pct": 20.0,
+    "max_p95_latency_increase_pct": 400.0,
+    "max_pass_rate_drop": 0.0,
+    "min_pass_rate": 1.0
+  },
+  "git_branch": "cursor/evalgate-v0.1-1e8a",
+  "git_sha": "bbf5d3610706ff94afc4fb1854886c5dde781543",
+  "model": "",
+  "p50_latency_ms": 73.9939540000023,
+  "p95_latency_ms": 76.61853600006907,
+  "pass_rate": 1.0,
+  "provider": "mcp",
+  "repeat": 1,
+  "schema_version": 1,
+  "started_at": "2026-12-30T06:51:00.289359+00:00",
+  "suite_name": "support-desk-mcp",
+  "suite_path": "support_mcp",
+  "target_type": "mcp",
+  "total_cost_usd": 0.0,
+  "total_judge_cost_usd": 0.0
+}

@@ -1,0 +1,50 @@
+name: support-desk-mcp
+description: Direct MCP tool checks against the demo Support Desk server.
+
+target:
+  type: mcp
+  mcp:
+    transport: stdio
+    command: ["python", "server.py"]
+
+defaults:
+  scorers:
+    - type: latency
+      max_ms: 5000
+
+gates:
+  min_pass_rate: 1.0
+  max_pass_rate_drop: 0.0
+  max_cost_increase_pct: 20.0
+  max_p95_latency_increase_pct: 400.0
+
+cases:
+  - id: lookup-known-order
+    tool: lookup_order
+    arguments: { order_id: "ORD-1042" }
+    scorers:
+      - type: contains
+        value: delivered
+      - type: json_schema
+        tool: lookup_order
+        schema:
+          type: object
+          required: [order_id, status, found]
+          properties:
+            order_id: { type: string }
+            status: { type: string }
+            found: { type: boolean }
+
+  - id: lookup-missing-order
+    tool: lookup_order
+    arguments: { order_id: "ORD-9999" }
+    scorers:
+      - type: regex
+        pattern: "(?i)not found"
+
+  - id: damaged-within-window
+    tool: check_refund_policy
+    arguments: { reason: "damaged", days_since_delivery: 3 }
+    scorers:
+      - type: regex
+        pattern: '(?i)"eligible":\s*true'

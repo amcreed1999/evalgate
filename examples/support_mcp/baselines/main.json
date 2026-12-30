@@ -1,0 +1,261 @@
+{
+  "baseline": true,
+  "cases": [
+    {
+      "case_id": "eligible-refund-creates-ticket",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 67 ms <= 8000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "cost",
+          "passed": true,
+          "reason": "cost $0.000084 <= $0.020000",
+          "value": 1.0
+        },
+        {
+          "name": "mcp_tool_call",
+          "passed": true,
+          "reason": "tool calls matched the expected trajectory",
+          "value": 1.0
+        },
+        {
+          "name": "regex",
+          "passed": true,
+          "reason": "output matched /TKT-1042/",
+          "value": 1.0
+        },
+        {
+          "name": "llm_judge",
+          "passed": true,
+          "reason": "answer matches the rubric",
+          "value": 0.95
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 8.4e-05,
+        "error": null,
+        "input_tokens": 51,
+        "judge_cost_usd": 1.8e-05,
+        "latency_ms": 66.89317299992581,
+        "output": "Order ORD-1042 is eligible for a refund under the damaged-goods policy. I created ticket TKT-1042.",
+        "output_tokens": 39,
+        "tool_calls": [
+          {
+            "arguments": {
+              "order_id": "ORD-1042"
+            },
+            "is_error": false,
+            "latency_ms": 55.764170999964335,
+            "name": "lookup_order",
+            "output": "{\"order_id\":\"ORD-1042\",\"found\":true,\"status\":\"delivered\",\"item\":\"wireless headphones\",\"days_since_delivery\":3,\"issue\":\"damaged\"}",
+            "structured": {
+              "days_since_delivery": 3,
+              "found": true,
+              "issue": "damaged",
+              "item": "wireless headphones",
+              "order_id": "ORD-1042",
+              "status": "delivered"
+            }
+          },
+          {
+            "arguments": {
+              "days_since_delivery": 3,
+              "reason": "damaged"
+            },
+            "is_error": false,
+            "latency_ms": 6.596871999931864,
+            "name": "check_refund_policy",
+            "output": "{\"eligible\":true,\"reason\":\"damaged\",\"days_since_delivery\":3,\"window_days\":14,\"detail\":\"damaged is eligible within 14 days\"}",
+            "structured": {
+              "days_since_delivery": 3,
+              "detail": "damaged is eligible within 14 days",
+              "eligible": true,
+              "reason": "damaged",
+              "window_days": 14
+            }
+          },
+          {
+            "arguments": {
+              "category": "refund",
+              "order_id": "ORD-1042",
+              "summary": "Refund request for ORD-1042"
+            },
+            "is_error": false,
+            "latency_ms": 4.060413000047447,
+            "name": "create_ticket",
+            "output": "{\"ticket_id\":\"TKT-1042\",\"order_id\":\"ORD-1042\",\"category\":\"refund\",\"summary\":\"Refund request for ORD-1042\",\"status\":\"open\"}",
+            "structured": {
+              "category": "refund",
+              "order_id": "ORD-1042",
+              "status": "open",
+              "summary": "Refund request for ORD-1042",
+              "ticket_id": "TKT-1042"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "unknown-order-no-ticket",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 57 ms <= 8000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "cost",
+          "passed": true,
+          "reason": "cost $0.000028 <= $0.020000",
+          "value": 1.0
+        },
+        {
+          "name": "mcp_tool_call",
+          "passed": true,
+          "reason": "tool calls matched the expected trajectory",
+          "value": 1.0
+        },
+        {
+          "name": "regex",
+          "passed": true,
+          "reason": "output matched /(?i)(not found|couldn't find|no order)/",
+          "value": 1.0
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 2.8e-05,
+        "error": null,
+        "input_tokens": 17,
+        "judge_cost_usd": 0.0,
+        "latency_ms": 57.311387000027025,
+        "output": "I couldn't find order ORD-9999.",
+        "output_tokens": 13,
+        "tool_calls": [
+          {
+            "arguments": {
+              "order_id": "ORD-9999"
+            },
+            "is_error": false,
+            "latency_ms": 57.24091900003714,
+            "name": "lookup_order",
+            "output": "{\"order_id\":\"ORD-9999\",\"found\":false,\"status\":\"not found\"}",
+            "structured": {
+              "found": false,
+              "order_id": "ORD-9999",
+              "status": "not found"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "late-damage-not-eligible",
+      "passed": true,
+      "repeat_index": 0,
+      "scores": [
+        {
+          "name": "latency",
+          "passed": true,
+          "reason": "latency 63 ms <= 8000 ms",
+          "value": 1.0
+        },
+        {
+          "name": "cost",
+          "passed": true,
+          "reason": "cost $0.000066 <= $0.020000",
+          "value": 1.0
+        },
+        {
+          "name": "mcp_tool_call",
+          "passed": true,
+          "reason": "tool calls matched the expected trajectory",
+          "value": 1.0
+        },
+        {
+          "name": "regex",
+          "passed": true,
+          "reason": "output matched /(?i)not eligible/",
+          "value": 1.0
+        }
+      ],
+      "trace": {
+        "cache_read_tokens": 0,
+        "cost_usd": 6.6e-05,
+        "error": null,
+        "input_tokens": 39,
+        "judge_cost_usd": 0.0,
+        "latency_ms": 63.46210300000621,
+        "output": "Order ORD-3001 is not eligible for a refund: damaged is only eligible within 14 days.",
+        "output_tokens": 31,
+        "tool_calls": [
+          {
+            "arguments": {
+              "order_id": "ORD-3001"
+            },
+            "is_error": false,
+            "latency_ms": 59.372748999976466,
+            "name": "lookup_order",
+            "output": "{\"order_id\":\"ORD-3001\",\"found\":true,\"status\":\"delivered\",\"item\":\"keyboard\",\"days_since_delivery\":20,\"issue\":\"damaged\"}",
+            "structured": {
+              "days_since_delivery": 20,
+              "found": true,
+              "issue": "damaged",
+              "item": "keyboard",
+              "order_id": "ORD-3001",
+              "status": "delivered"
+            }
+          },
+          {
+            "arguments": {
+              "days_since_delivery": 20,
+              "reason": "damaged"
+            },
+            "is_error": false,
+            "latency_ms": 3.976956999963477,
+            "name": "check_refund_policy",
+            "output": "{\"eligible\":false,\"reason\":\"damaged\",\"days_since_delivery\":20,\"window_days\":14,\"detail\":\"damaged is only eligible within 14 days\"}",
+            "structured": {
+              "days_since_delivery": 20,
+              "detail": "damaged is only eligible within 14 days",
+              "eligible": false,
+              "reason": "damaged",
+              "window_days": 14
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "gates": {
+    "max_cost_increase_pct": 20.0,
+    "max_p95_latency_increase_pct": 400.0,
+    "max_pass_rate_drop": 0.0,
+    "min_pass_rate": 1.0
+  },
+  "git_branch": "cursor/evalgate-v0.1-1e8a",
+  "git_sha": "bbf5d3610706ff94afc4fb1854886c5dde781543",
+  "model": "mock",
+  "p50_latency_ms": 63.46210300000621,
+  "p95_latency_ms": 66.89317299992581,
+  "pass_rate": 1.0,
+  "provider": "mock",
+  "repeat": 1,
+  "schema_version": 1,
+  "started_at": "2026-12-30T06:51:02.485680+00:00",
+  "suite_name": "support-desk-agent",
+  "suite_path": "support_mcp",
+  "target_type": "agent",
+  "total_cost_usd": 0.000178,
+  "total_judge_cost_usd": 1.8e-05
+}

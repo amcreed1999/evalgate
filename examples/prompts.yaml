@@ -1,0 +1,44 @@
+name: prompt-smoke
+description: Offline prompt suite used by M1 and unit tests.
+
+target:
+  type: prompt
+  provider: mock
+  model: mock
+  system_prompt: You are a concise support assistant.
+
+defaults:
+  scorers:
+    - type: latency
+      max_ms: 2000
+    - type: cost
+      max_usd: 0.01
+
+cases:
+  - id: greeting
+    input: Say hello to a support customer.
+    mock_output: Hello! How can I help with your order today?
+    scorers:
+      - type: contains
+        value: Hello
+      - type: regex
+        pattern: "(?i)order"
+
+  - id: json-status
+    input: Return a JSON status object.
+    mock_output: '{"status": "ok", "service": "support-desk"}'
+    scorers:
+      - type: json_schema
+        schema:
+          type: object
+          required: [status, service]
+          properties:
+            status: { type: string }
+            service: { type: string }
+
+  - id: exact-policy
+    input: State the damaged-goods window.
+    mock_output: Damaged items can be refunded within 14 days.
+    scorers:
+      - type: exact
+        value: Damaged items can be refunded within 14 days.
